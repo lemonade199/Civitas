@@ -1,84 +1,107 @@
-# Civitas — Civic Integrity & Transparency System
+<div align="center">
 
-Platform digital untuk menyampaikan laporan permasalahan publik, memantau proses penanganan instansi melalui Service Level Agreement (SLA), dashboard transparansi publik, serta audit trail berbasis hash SHA-256.
+# CIVITAS
 
-## Tech Stack
+### Laporan warga yang tidak bisa diabaikan.
 
+Platform pengaduan publik dengan **klasifikasi otomatis**, **SLA countdown yang terbuka untuk umum**,<br>
+dan **riwayat berantai SHA-256** yang bisa diverifikasi siapa pun.
+
+<br>
+
+![Techcomfest 2027](https://img.shields.io/badge/Techcomfest-2027-14213D?style=for-the-badge&labelColor=000000)
+![Sub-Tema](https://img.shields.io/badge/Sub--Tema_1-Smart_Governance-FCA311?style=for-the-badge&labelColor=14213D)
+![SDG 16](https://img.shields.io/badge/SDG-16-14213D?style=for-the-badge&labelColor=FCA311)
+
+![React](https://img.shields.io/badge/React-14213D?style=flat-square&logo=react&logoColor=FCA311)
+![TypeScript](https://img.shields.io/badge/TypeScript-14213D?style=flat-square&logo=typescript&logoColor=FCA311)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-14213D?style=flat-square&logo=tailwindcss&logoColor=FCA311)
+![Supabase](https://img.shields.io/badge/Supabase-14213D?style=flat-square&logo=supabase&logoColor=FCA311)
+![Vercel](https://img.shields.io/badge/Vercel-14213D?style=flat-square&logo=vercel&logoColor=FCA311)
+
+[**Buka Aplikasi**](#) &nbsp;·&nbsp; [**Video Demo**](#) &nbsp;·&nbsp; [**Cara Kerja**](#-cara-kerja) &nbsp;·&nbsp; [**Fitur**](#-fitur-utama)
+
+</div>
+
+<br>
+
+---
+
+## Masalah
+
+Kabel listrik putus, jalan berlubang, sampah menumpuk. Warga sudah melapor, lalu laporan itu menghilang.
+
+| Yang terjadi sekarang | Akibatnya |
+| --- | --- |
+| Tidak ada tenggat penanganan yang jelas | Laporan darurat menunggu sama lama dengan laporan biasa |
+| Laporan dilempar dari satu instansi ke instansi lain | Tidak ada yang bertanggung jawab |
+| Warga tidak tahu laporannya sampai di mana | Kepercayaan pada layanan publik turun |
+| Riwayat penanganan bisa diubah tanpa jejak | Keterlambatan mudah disembunyikan |
+
+## Solusi
+
+Civitas mengubah setiap laporan menjadi **tiket terstruktur** yang punya prioritas, tenggat, penanggung jawab, dan riwayat yang tidak bisa dimanipulasi. Semuanya dapat dipantau publik.
+
+<div align="center">
+
+| 🎯 **Efisien** | ⏱️ **Akuntabel** | 🔐 **Transparan** |
+| :---: | :---: | :---: |
+| Prioritas dan instansi tujuan ditentukan otomatis | Tenggat SLA terlihat oleh semua orang | Riwayat berantai SHA-256 dengan tombol verifikasi |
+
+</div>
+
+---
+
+## Fitur Utama
+
+### 1. Pelaporan tanpa hambatan
+Warga melapor tanpa login. Isi judul, deskripsi, lokasi (kelurahan/RT), foto opsional, dan boleh melapor secara anonim. Setiap laporan langsung mendapat kode pelacakan, misalnya `CVT-2K9F4A`.
+
+### 2. Smart Triage berbasis aturan
+Mesin kata kunci menentukan kategori, instansi, skor urgensi, dan prioritas, **lengkap dengan alasannya**. Tanpa model AI yang sulit dijelaskan, setiap keputusan bisa ditelusuri.
+
+> **Laporan:** "Kabel listrik putus dan menjuntai ke jalan, banyak anak-anak lewat."
+>
+> | Kategori | Instansi | Skor | Prioritas | SLA |
+> | --- | --- | :---: | :---: | :---: |
+> | Listrik | PLN | 9 | **Darurat** | 4 jam |
+>
+> *Terdeteksi kata kunci: `listrik`, `kabel`, `kabel putus`, `menjuntai`, `anak-anak`*
+
+
+---
+
+## Setup Pengembangan Lokal
+
+### Tech Stack
 - **Framework:** Next.js 16 (App Router)
 - **UI & Styling:** React 19, TypeScript, Tailwind CSS v4, shadcn/ui
 - **Backend & Auth:** Supabase (PostgreSQL, Auth, Storage, Row Level Security)
 - **Package Manager:** pnpm
 
-## Instalasi
-
-Pastikan Node.js (>= 20) dan `pnpm` sudah terpasang (dapat diaktifkan via `corepack enable pnpm`).
+### Instalasi
 
 ```bash
 pnpm install
 ```
 
-## Environment Variables
+Salin `.env.example` menjadi `.env.local` dan isi kredensial project Supabase Anda (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`).
 
-Salin `.env.example` menjadi `.env.local` dan isi kredensial project Supabase Anda:
-
-```bash
-cp .env.example .env.local
-```
-
-Variabel yang diperlukan:
-
-- `NEXT_PUBLIC_SUPABASE_URL` — URL project Supabase Anda.
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Publishable/anon key Supabase untuk akses client/server yang tunduk pada RLS.
-- `SUPABASE_SERVICE_ROLE_KEY` — Service role key untuk operasi server-only yang membutuhkan hak akses admin. **Jangan pernah digunakan atau diekspos ke client-side.**
-- `NEXT_PUBLIC_APP_URL` — Base URL aplikasi (default `http://localhost:3000`).
-
-## Menjalankan Project
+### Menjalankan Project
 
 ```bash
-# Development server
-pnpm dev
-
-# Type checking
-pnpm typecheck
-
-# ESLint
-pnpm lint
-
-# Production build
-pnpm build
-pnpm start
+pnpm dev        # Development server (http://localhost:3000)
+pnpm typecheck  # TypeScript check
+pnpm lint       # ESLint
+pnpm build      # Production build
 ```
 
-## Struktur Folder
+### Mockup Interaktif
 
-```text
-src/
-├── app/
-│   ├── (public)/          # Landing, /report, /report/success, /track, /track/[code], /transparency
-│   ├── (auth)/            # /login
-│   ├── (officer)/         # /officer, /officer/tickets/[id]
-│   ├── (admin)/           # /admin, /admin/tickets, /admin/agencies, /admin/users, /admin/audit-logs
-│   ├── demo/              # /demo
-│   ├── layout.tsx
-│   └── globals.css
-├── components/
-│   ├── ui/                # Komponen fundamental shadcn/ui (Button, Input, Card, Badge, Dialog, Table)
-│   └── shared/            # Komponen bersama lintas fitur
-├── lib/
-│   └── supabase/          # Konfigurasi client browser, server, admin (server-only), dan session helper
-├── types/                 # Definisi TypeScript domain & database
-└── hooks/                 # Custom React hooks (siap digunakan)
+Folder `mockup/` berisi prototipe UI/UX interaktif lengkap (semua role & alur PRD dengan mock data lokal). Jalankan dengan:
+
+```bash
+cd mockup
+pnpm install
+pnpm dev        # http://localhost:3001
 ```
-
-## Status Setup
-
-**Sudah selesai:**
-- Inisialisasi Next.js 16 (App Router), React 19, TypeScript strict mode, Tailwind CSS v4, dan ESLint.
-- Fondasi seluruh route sesuai PRD (masih berupa placeholder minimal agar tim frontend dapat langsung mengerjakan UI).
-- Fondasi UI: design tokens di `src/app/globals.css`, font `Plus Jakarta Sans` & `JetBrains Mono`, utilitas `cn`, `components.json`, dan komponen dasar (`Button`, `Input`, `Card`, `Badge`, `Dialog`, `Table`).
-- Fondasi Supabase (`client.ts`, `server.ts`, `admin.ts`, `middleware.ts`, `env.ts`) dan `.env.example`.
-
-**Masih membutuhkan konfigurasi lanjutan:**
-- Pengisian kredensial Supabase nyata di `.env.local`.
-- Pembuatan schema database, RLS policies, Storage bucket, dan seed data sesuai PRD.
-- Implementasi UI halaman dan fitur bisnis oleh tim frontend & backend.
