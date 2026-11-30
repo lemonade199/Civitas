@@ -202,8 +202,9 @@ Jangan menyatakan PASS tanpa bukti dari hasil menjalankan pemeriksaan.
 -   Jangan mengubah file yang sedang dikerjakan anggota lain jika tidak
     perlu.
 -   Hindari perubahan lintas modul yang tidak relevan.
--   Jangan commit, push, merge, reset, rebase, force-push, atau mengubah
-    branch utama tanpa instruksi/otorisasi.
+-   Jangan commit, push, reset, rebase, force-push, atau mengubah
+    branch utama tanpa instruksi/otorisasi. Merge diperbolehkan bila
+    diperlukan untuk sinkronisasi branch.
 -   Jika ada konflik atau perubahan tim yang berisiko tertimpa, berhenti
     dan laporkan.
 -   Gunakan commit yang fokus dan deskriptif jika commit diminta.
@@ -295,8 +296,8 @@ jangan menyembunyikan kegagalan; laporkan dan push hanya jika perubahan
 aman serta kegagalan tersebut tidak membuat perubahan tidak layak
 dibagikan.
 Push hanya ke branch kerja yang benar. Dilarang force-push, reset,
-rebase, mengubah branch utama, atau merge ke branch utama tanpa
-persetujuan eksplisit.
+rebase, atau mengubah branch utama tanpa persetujuan eksplisit. Merge
+diperbolehkan untuk sinkronisasi perubahan dengan remote.
 Jika remote/branch tidak tersedia, terjadi konflik, ada perubahan tim
 yang berisiko tertimpa, atau push gagal, berhenti dan laporkan; jangan
 mencari jalan pintas yang berisiko.
