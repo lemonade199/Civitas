@@ -1,0 +1,170 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-primary-deep: var(--primary-deep);
+  --color-accent-strong: var(--accent-strong);
+
+  --color-sla-safe: var(--sla-safe);
+  --color-sla-warning: var(--sla-warning);
+  --color-sla-overdue: var(--sla-overdue);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  /* Palet CIVITAS
+     #010038 deep navy  -> teks utama, sidebar, hero
+     #293A80 navy       -> primer: tombol, tautan aktif, grafik utama
+     #537EC5 blue       -> sekunder: info, fokus, grafik kedua
+     #F39422 orange     -> aksen: CTA dan sorotan (teks memakai varian gelap) */
+  --radius: 0.625rem;
+  --background: #ffffff;
+  --foreground: #010038;
+  --card: #ffffff;
+  --card-foreground: #010038;
+  --popover: #ffffff;
+  --popover-foreground: #010038;
+  --primary: #293a80;
+  --primary-foreground: #ffffff;
+  --primary-deep: #010038;
+  --secondary: #e8edf8;
+  --secondary-foreground: #010038;
+  --muted: #f5f7fc;
+  --muted-foreground: #4a5785;
+  --accent: #f39422;
+  --accent-foreground: #010038;
+  --accent-strong: #b35700;
+  --info: #537ec5;
+  --info-foreground: #ffffff;
+  --destructive: #c62828;
+  --destructive-foreground: #ffffff;
+  --border: #e4e9f3;
+  --input: #d3dbeb;
+  --ring: #537ec5;
+  --sla-safe: #15803d;
+  --sla-warning: #b35700;
+  --sla-overdue: #c62828;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+
+/* ---- Motion ---- */
+html {
+  scroll-behavior: smooth;
+}
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.reveal.reveal-in {
+  opacity: 1;
+  transform: none;
+}
+@keyframes float-y {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+.animate-float-y {
+  animation: float-y 7s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .animate-float-y {
+    animation: none;
+  }
+}
+
+
+/* ---- Readability (Atur Tampilan) ---- */
+body {
+  line-height: 1.6;
+}
+html[data-text-scale="lg"] {
+  font-size: 118%;
+}
+html[data-text-scale="xl"] {
+  font-size: 138%;
+}
+html[data-contrast="high"] {
+  --background: #ffffff;
+  --muted: #eef1f8;
+  --muted-foreground: #1a2450;
+  --border: #7d88ad;
+  --input: #5f6a92;
+  --card-foreground: #010038;
+  --secondary-foreground: #010038;
+}
+
+/* When text is enlarged, swap the crowded desktop header for the menu and
+   relax multi-column grids. Breakpoints use rem, which doesn't scale with
+   the root font size, so this is handled explicitly here. */
+html[data-text-scale="lg"] .hdr-desktop,
+html[data-text-scale="xl"] .hdr-desktop {
+  display: none !important;
+}
+html[data-text-scale="lg"] .hdr-mobile,
+html[data-text-scale="xl"] .hdr-mobile {
+  display: inline-flex !important;
+}
+html[data-text-scale="lg"] .hdr-drawer,
+html[data-text-scale="xl"] .hdr-drawer {
+  display: block !important;
+}
+html[data-text-scale="lg"] .scale-grid,
+html[data-text-scale="xl"] .scale-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+html[data-text-scale="xl"] .scale-grid {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
