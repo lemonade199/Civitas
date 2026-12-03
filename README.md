@@ -87,6 +87,13 @@ pnpm install
 
 Salin `.env.example` menjadi `.env.local` dan isi kredensial project Supabase Anda (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`).
 
+### Setup Database & Auth Supabase
+
+1. Buka **Supabase SQL Editor** di dashboard project Anda.
+2. Jalankan isi `supabase/migrations/202612030001_sprint1_schema_rls.sql` untuk membuat tabel, relasi, index, trigger, bucket `ticket-evidence`, dan RLS policies.
+3. Jalankan `supabase/seed.sql` untuk mengisi data awal 5 instansi, `triage_rules`, dan `system_settings`.
+4. Buat user pertama di **Authentication → Users**, lalu masukkan baris `ADMIN` / `OFFICER` ke `public.profiles` sesuai petunjuk komentar di bagian bawah `supabase/seed.sql`.
+
 ### Menjalankan Project
 
 ```bash
