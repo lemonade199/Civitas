@@ -11,7 +11,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -39,6 +38,8 @@ function readSessionSummary(code: string | null): string | null {
   }
 }
 
+const VALID_PRIORITIES = new Set(["LOW", "MEDIUM", "HIGH", "EMERGENCY"]);
+
 function isValidSummary(value: unknown): value is SubmittedReportSummary {
   if (!value || typeof value !== "object") return false;
   const v = value as Record<string, unknown>;
@@ -46,10 +47,16 @@ function isValidSummary(value: unknown): value is SubmittedReportSummary {
     typeof v.trackingCode === "string" &&
     typeof v.category === "string" &&
     typeof v.priority === "string" &&
+    VALID_PRIORITIES.has(v.priority) &&
     typeof v.agencyName === "string" &&
     typeof v.slaDurationMinutes === "number" &&
+    Number.isFinite(v.slaDurationMinutes) &&
     typeof v.slaDeadline === "string" &&
-    Array.isArray(v.matchedKeywords)
+    Array.isArray(v.matchedKeywords) &&
+    v.matchedKeywords.every((k) => typeof k === "string") &&
+    (v.triageReason === null ||
+      v.triageReason === undefined ||
+      typeof v.triageReason === "string")
   );
 }
 
@@ -105,9 +112,9 @@ export function SuccessView({ code, serverSummary }: SuccessViewProps) {
       <div className="mx-auto max-w-2xl px-4 py-12">
         <Card>
           <CardHeader>
-            <CardTitle className="text-primary">
+            <h1 className="text-2xl font-semibold leading-none tracking-tight text-primary">
               Ringkasan Laporan Tidak Ditemukan
-            </CardTitle>
+            </h1>
             <CardDescription>
               Silakan kirim laporan baru atau lacak laporan menggunakan kode
               tracking Anda.
@@ -151,9 +158,9 @@ export function SuccessView({ code, serverSummary }: SuccessViewProps) {
           <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-sla-safe/15 text-sla-safe">
             <CheckCircle2 className="h-7 w-7" />
           </div>
-          <CardTitle className="text-2xl text-primary">
+          <h1 className="text-2xl font-semibold leading-none tracking-tight text-primary">
             Laporan Berhasil Dikirim
-          </CardTitle>
+          </h1>
           <CardDescription>
             Simpan kode tracking berikut untuk memantau status dan SLA
             penanganan secara terbuka.
@@ -180,7 +187,7 @@ export function SuccessView({ code, serverSummary }: SuccessViewProps) {
                 {copied ? "Tersalin" : "Salin Kode"}
               </Button>
               {copyFailed && (
-                <span className="text-[11px] text-destructive">
+                <span role="alert" className="text-[11px] text-destructive">
                   Gagal menyalin otomatis. Salin kode secara manual.
                 </span>
               )}

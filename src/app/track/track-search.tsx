@@ -57,6 +57,7 @@ export function TrackSearch({
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     const clean = code.trim().toUpperCase();
     if (!clean) {
       setSearchError("Masukkan kode tracking terlebih dahulu.");
@@ -144,10 +145,15 @@ export function TrackSearch({
           >
             <Input
               value={code}
-              onChange={(e) => setCode(e.target.value)}
+              onChange={(e) => {
+                setCode(e.target.value);
+                if (searchError) setSearchError(null);
+              }}
               placeholder="Masukkan kode, mis. CIV-2026-ABC234"
               className="font-mono uppercase"
               aria-label="Kode tracking"
+              aria-invalid={Boolean(searchError)}
+              aria-describedby={searchError ? "track-search-error" : undefined}
             />
             <Button type="submit" disabled={loading}>
               {loading ? (
@@ -161,6 +167,7 @@ export function TrackSearch({
 
           {searchError && (
             <div
+              id="track-search-error"
               role="alert"
               className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
             >

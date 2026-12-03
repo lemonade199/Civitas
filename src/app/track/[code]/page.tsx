@@ -12,7 +12,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
@@ -31,9 +30,9 @@ export default async function TrackDetailPage({
       <div className="mx-auto max-w-2xl px-4 py-12">
         <Card>
           <CardHeader>
-            <CardTitle className="text-destructive">
+            <h1 className="text-2xl font-semibold leading-none tracking-tight text-destructive">
               Terlalu Banyak Permintaan
-            </CardTitle>
+            </h1>
             <CardDescription>
               Permintaan pelacakan dari perangkat Anda melebihi batas sementara.
               Silakan coba lagi dalam {rate.retryAfterSeconds} detik.
@@ -75,15 +74,15 @@ export default async function TrackDetailPage({
       <div className="mx-auto max-w-2xl px-4 py-12">
         <Card>
           <CardHeader>
-            <CardTitle
-              className={
+            <h1
+              className={`text-2xl font-semibold leading-none tracking-tight ${
                 result.status === "unconfigured"
                   ? "text-primary"
                   : "text-destructive"
-              }
+              }`}
             >
               {title}
-            </CardTitle>
+            </h1>
             <CardDescription>{description}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-3">

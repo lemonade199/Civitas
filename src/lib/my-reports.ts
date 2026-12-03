@@ -1,5 +1,6 @@
 const KEY = "civitas-my-reports";
 const MAX = 10;
+const TRACKING_CODE_REGEX = /^CIV-\d{4}-[A-HJ-NP-Z2-9]{6}$/;
 export const MY_REPORTS_EVENT = "civitas-my-reports-changed";
 
 function notifyChange() {
@@ -20,7 +21,7 @@ export function getMyReports(): string[] {
     for (const item of parsed) {
       if (typeof item !== "string") continue;
       const clean = item.trim().toUpperCase();
-      if (!clean || seen.has(clean)) continue;
+      if (!TRACKING_CODE_REGEX.test(clean) || seen.has(clean)) continue;
       seen.add(clean);
       normalized.push(clean);
       if (normalized.length >= MAX) break;

@@ -17,6 +17,12 @@ assert.equal(sanitizeRedirectPath("/login", "ADMIN"), "/admin");
 assert.equal(sanitizeRedirectPath("/admin/users", "OFFICER"), "/officer");
 assert.equal(sanitizeRedirectPath("/admin/users", "ADMIN"), "/admin/users");
 assert.equal(
+  sanitizeRedirectPath("/admin?status=NEW", "ADMIN"),
+  "/admin?status=NEW",
+);
+assert.equal(sanitizeRedirectPath("/admin?status=NEW", "OFFICER"), "/officer");
+assert.equal(sanitizeRedirectPath("/login?error=x", "ADMIN"), "/admin");
+assert.equal(
   sanitizeRedirectPath("/officer/tickets/123", "OFFICER"),
   "/officer/tickets/123",
 );

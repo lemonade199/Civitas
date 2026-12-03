@@ -167,6 +167,7 @@ export function ReportForm({
       return;
     }
 
+    let cancelled = false;
     const controller = new AbortController();
     const composedPreviewLocation = [watchedLocation, watchedKelurahan]
       .map((s) => s.trim())
@@ -174,6 +175,7 @@ export function ReportForm({
       .join(" ");
 
     const timer = setTimeout(async () => {
+      if (cancelled) return;
       setTriageLoading(true);
       setTriageError(null);
       try {
@@ -188,27 +190,33 @@ export function ReportForm({
           }),
           signal: controller.signal,
         });
+        if (cancelled || controller.signal.aborted) return;
         if (!res.ok) {
           setTriageError("Pratinjau klasifikasi sementara tidak tersedia.");
-          setTriageLoading(false);
+          setSimilarTickets([]);
           return;
         }
         const json = (await res.json()) as {
           triage: PublicTriagePreview | null;
           similar: PublicSimilarTicket[];
         };
+        if (cancelled || controller.signal.aborted) return;
         setTriagePreview(json.triage ?? null);
         setSimilarTickets(json.similar ?? []);
-        setTriageLoading(false);
       } catch {
-        if (!controller.signal.aborted) {
+        if (!cancelled && !controller.signal.aborted) {
           setTriageError("Gagal memuat pratinjau klasifikasi.");
+          setSimilarTickets([]);
+        }
+      } finally {
+        if (!cancelled) {
           setTriageLoading(false);
         }
       }
     }, 400);
 
     return () => {
+      cancelled = true;
       clearTimeout(timer);
       controller.abort();
     };
@@ -408,15 +416,14 @@ export function ReportForm({
 
       if (!pendingValues.isAnonymous) {
         addMyReport(json.trackingCode);
-      }
-
-      try {
-        window.sessionStorage.setItem(
-          `civitas-report-summary:${json.trackingCode}`,
-          JSON.stringify(json),
-        );
-      } catch {
-        // ignore storage restrictions
+        try {
+          window.sessionStorage.setItem(
+            `civitas-report-summary:${json.trackingCode}`,
+            JSON.stringify(json),
+          );
+        } catch {
+          // ignore storage restrictions
+        }
       }
 
       router.push(

@@ -123,7 +123,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
           <header className="border-b bg-card shadow-sm">
             <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4">
               <Link href="/" className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-deep text-accent font-bold">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-accent-foreground font-bold">
                   C
                 </div>
                 <div>
@@ -138,7 +138,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
 
               <nav
                 aria-label="Navigasi utama"
-                className="hidden md:flex items-center gap-1"
+                className="hidden lg:flex items-center gap-1"
               >
                 {CITIZEN_NAV.map((item) => {
                   const active =
@@ -151,7 +151,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                       href={item.href}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors",
                         active
                           ? "bg-primary text-white shadow-sm"
                           : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -164,7 +164,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                 })}
               </nav>
 
-              <div className="hidden md:flex items-center gap-2">
+              <div className="hidden lg:flex items-center gap-2">
                 {initialStaff ? (
                   <>
                     <Button variant="outline" size="sm" asChild>
@@ -199,7 +199,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
 
               <button
                 type="button"
-                className="md:hidden rounded-md p-2 text-foreground hover:bg-muted cursor-pointer"
+                className="lg:hidden rounded-md p-2 text-foreground hover:bg-muted cursor-pointer"
                 onClick={() => setMobileOpen((v) => !v)}
                 aria-label="Toggle menu"
                 aria-expanded={mobileOpen}
@@ -215,7 +215,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
             {mobileOpen && (
               <nav
                 aria-label="Navigasi utama mobile"
-                className="border-t bg-card px-4 py-3 md:hidden space-y-1"
+                className="border-t bg-card px-4 py-3 lg:hidden space-y-1"
               >
                 {CITIZEN_NAV.map((item) => {
                   const active =

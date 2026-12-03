@@ -162,10 +162,10 @@ export function TrackDetailView({
             </div>
           </div>
 
-          <CardTitle className="text-xl sm:text-2xl text-primary">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight sm:text-2xl text-primary">
             {ticket.title}
-          </CardTitle>
-          <CardDescription className="text-sm text-foreground/85">
+          </h1>
+          <CardDescription className="text-sm text-foreground/85 whitespace-pre-line break-words">
             {ticket.description}
           </CardDescription>
         </CardHeader>
@@ -218,7 +218,14 @@ export function TrackDetailView({
                 Utilisasi SLA: {sla.utilizationPct}%
               </span>
             </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+            <div
+              role="progressbar"
+              aria-valuenow={stepProgress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Progress penanganan laporan"
+              className="h-2.5 w-full overflow-hidden rounded-full bg-muted"
+            >
               <div
                 className="h-full rounded-full bg-accent transition-all"
                 style={{ width: `${Math.min(100, stepProgress)}%` }}

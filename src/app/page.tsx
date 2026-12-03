@@ -84,7 +84,7 @@ export default function LandingPage() {
       >
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-14 lg:grid-cols-12 lg:items-center lg:py-20">
           <div className="lg:col-span-7 space-y-5">
-            <Badge variant="accent" className="gap-1.5 text-primary-deep">
+            <Badge variant="accent" className="gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5" />
               Civic Integrity & Transparency System
             </Badge>

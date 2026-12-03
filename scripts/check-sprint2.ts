@@ -498,6 +498,31 @@ assert.equal(
   ),
   false,
 );
+assert.equal(
+  isSameOriginRequest(
+    new Request("http://localhost:3000/api/reports", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+      },
+    }),
+  ),
+  false,
+);
+assert.equal(
+  isSameOriginRequest(
+    new Request("http://localhost:3000/api/reports", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        "x-forwarded-host": "evil.example",
+        origin: "http://evil.example",
+      },
+    }),
+    { NODE_ENV: "production" },
+  ),
+  false,
+);
 
 // 12. Public tracking helpers & SlaTicketInput (REM-16)
 assert.deepEqual(sanitizeTrackingCodeParam(" civ-2026-abc234 "), {
@@ -620,5 +645,95 @@ const noKelFalsePositive = scoreSimilarTickets(
   ],
 );
 assert.equal(noKelFalsePositive.length, 0);
+
+// 14. R2-07, R2-09, R2-13, R2-14: PDF /AA & hex-escape, triage whitespace/hyphen & cross-field, Lainnya->DPU, REJECTED SLA, upper limits
+assert.equal(
+  detectEvidenceMimeFromBytes(
+    Buffer.from("%PDF-1.7\n1 0 obj\n<< /AA << >> >>\nendobj", "latin1"),
+  ),
+  null,
+);
+assert.equal(
+  detectEvidenceMimeFromBytes(
+    Buffer.from("%PDF-1.7\n1 0 obj\n<< /#4AAvaScript () >>\nendobj", "latin1"),
+  ),
+  null,
+);
+
+const newlineMatch = classifyReport({
+  title: "Bahaya kabel\nputus di lampu lalu-lintas",
+  description: "Mohon segera ditangani.",
+  category: "Lainnya",
+  rules,
+  agencies,
+});
+assert.equal(newlineMatch.priority, "EMERGENCY");
+
+const crossFieldNoMatch = classifyReport({
+  title: "Perbaikan tiang dan kabel",
+  description: "putus asa menunggu tindak lanjut.",
+  category: "Lainnya",
+  rules,
+  agencies,
+});
+assert.deepEqual(crossFieldNoMatch.matchedKeywords, []);
+
+const agenciesWithDpu: Agency[] = [
+  {
+    id: "ag-dinsos",
+    name: "Dinas Sosial",
+    code: "DINSOS",
+    description: null,
+    is_active: true,
+    created_at: "2026-01-01T00:00:00Z",
+  },
+  ...agencies,
+];
+const lainnyaFallback = classifyReport({
+  title: "Permintaan perbaikan umum",
+  description: "Fasilitas publik perlu dicek.",
+  category: "Lainnya",
+  rules,
+  agencies: agenciesWithDpu,
+});
+assert.equal(lainnyaFallback.agencyId, "ag-pu");
+
+assert.equal(
+  getSlaMetrics({
+    ...baseSlaTicket,
+    status: "REJECTED",
+    completedAt: "2026-12-03T02:00:00.000Z",
+  }).countdownText,
+  "Laporan ditolak",
+);
+
+assert.equal(
+  reportFormSchema.safeParse({
+    title: "a".repeat(161),
+    description: "Deskripsi cukup panjang untuk validasi.",
+    category: "Lainnya",
+    location: "Jl. Pemuda",
+    kelurahan: "Sekayu",
+    rtRw: "",
+    isAnonymous: true,
+    reporterName: "",
+    reporterContact: "",
+  }).success,
+  false,
+);
+assert.equal(
+  reportFormSchema.safeParse({
+    title: "Judul laporan cukup panjang",
+    description: "a".repeat(3001),
+    category: "Lainnya",
+    location: "Jl. Pemuda",
+    kelurahan: "Sekayu",
+    rtRw: "",
+    isAnonymous: true,
+    reporterName: "",
+    reporterContact: "",
+  }).success,
+  false,
+);
 
 console.log("Sprint 2 checks passed");
