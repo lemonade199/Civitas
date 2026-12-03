@@ -17,3 +17,9 @@ export function isSupabaseConfigured(): boolean {
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   );
 }
+
+export function isSupabaseAdminConfigured(): boolean {
+  return Boolean(
+    isSupabaseConfigured() && process.env.SUPABASE_SERVICE_ROLE_KEY,
+  );
+}
