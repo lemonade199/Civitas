@@ -411,16 +411,33 @@ Schema is a conceptual baseline. Before implementation, add indexes, check const
 
 - Automated corruption verdict or accusations.
 
-# 14. Development Phases
+# 14. Scrum Development Plan
 
-| **Phase**           | **Focus**         | **Work items**                                                   |
-|---------------------|-------------------|------------------------------------------------------------------|
-| 1 — Foundation      | Setup & DB        | Next.js/TS setup, Supabase, schema, RLS, Auth, roles.            |
-| 2 — Core Reporting  | Citizen workflow  | Form, triage, ticket creation, tracking code, public tracking.   |
-| 3 — Case Management | Officer workflow  | Dashboard, ticket actions, evidence, transfer, timeline.         |
-| 4 — Transparency    | Public monitoring | SLA, escalation, public dashboard, agency analytics.             |
-| 5 — Integrity       | Differentiators   | SHA-256 audit trail, verification, duplicate detection, support. |
-| 6 — Test & Demo     | Stability         | Security/functional tests, seed data, bug fixing, deployment.    |
+Pengembangan Civitas menggunakan kerangka kerja **Scrum** secara iteratif dan inkremental untuk tim beranggotakan 3 orang, dengan target setiap Sprint menghasilkan *Potentially Shippable Increment* yang tervalidasi.
+
+## 14.1 Scrum Team & Cadence
+
+- **Product Owner:** Mengelola *Product Backlog*, memprioritaskan fitur berdasarkan nilai publik & kepatuhan PRD, serta memvalidasi *Acceptance Criteria*.
+- **Scrum Master:** Memfasilitasi *ceremonies*, menjaga alur kerja tim sesuai `AGENTS.md`, dan menghilangkan *blocker* teknis/kolaborasi.
+- **Developers (Cross-Functional):** Mengerjakan desain UI/UX, frontend Next.js, backend Route Handlers/Server Actions, serta schema & RLS Supabase secara kolaboratif.
+- **Sprint Length:** 1 minggu per Sprint (6 Sprint total).
+- **Scrum Ceremonies:**
+  - *Sprint Planning* (awal Sprint): Memilih *Product Backlog Items* (PBI) dan menyepakati *Sprint Goal*.
+  - *Daily Standup* (15 menit/hari): Sinkronisasi progres, rencana harian, dan *blocker*.
+  - *Sprint Review* (akhir Sprint): Demo *Increment* yang sudah berjalan terhadap *Acceptance Criteria*.
+  - *Sprint Retrospective* (akhir Sprint): Evaluasi proses kerja tim dan perbaikan untuk Sprint berikutnya.
+- **Scrum Definition of Done (DoD):** Kode lolos `pnpm typecheck`, `pnpm lint`, `pnpm build`, memenuhi keamanan/RLS terkait, tidak mengandung secrets, dan terdokumentasi di commit `main`.
+
+## 14.2 Product Backlog & Sprint Roadmap
+
+| **Sprint** | **Sprint Goal** | **Product Backlog Items (PBI)** | **Increment / Deliverable** |
+|---|---|---|---|
+| **Sprint 1 — Foundation & Auth** | Fondasi teknis, database, dan autentikasi staf siap digunakan | Setup Next.js 16 + TS + Tailwind + Supabase, schema PostgreSQL (`agencies`, `profiles`, `tickets`, `triage_rules`, `system_settings`, dll.), RLS policies, Supabase Auth, login `/login`, dan layout dasar. | Aplikasi terhubung ke Supabase dengan RBAC & login Officer/Admin berfungsi. |
+| **Sprint 2 — Citizen Reporting & Triage** | Warga dapat mengirim laporan tanpa login dengan klasifikasi otomatis | Form `/report` (validasi, upload bukti ke Storage, mode anonim), rule-based Smart Triage (`FR-02`), deteksi duplikat (`FR-09`), `/report/success`, dan riwayat lokal `localStorage`. | Alur pelaporan publik hingga mendapatkan tracking code & hasil triage selesai. |
+| **Sprint 3 — Public Tracking & Officer Workflow** | Warga dapat melacak laporan dan petugas dapat menangani tiket instansi | `/track` & `/track/[code]` (field publik aman, tombol dukung), `/officer`, `/officer/tickets`, `/officer/tickets/[id]`, aksi terima, ubah status, catatan publik/internal, bukti, dan transfer antarinstansi. | End-to-end tracking publik dan manajemen kasus oleh petugas instansi. |
+| **Sprint 4 — SLA, Escalation & Admin Ops** | SLA terpantau otomatis dan Admin dapat mengelola instansi, staf, serta rules | Countdown & status warna SLA (`FR-04`), scheduler/Edge Function eskalasi idempotent (`FR-08`), `/admin`, `/admin/tickets`, `/admin/sla`, `/admin/escalations`, `/admin/agencies`, `/admin/users`, `/admin/triage-rules`, `/admin/settings`. | Monitoring SLA, eskalasi otomatis, dan seluruh operasional Admin berjalan. |
+| **Sprint 5 — Transparency & Audit Integrity** | Publik dapat memantau kinerja instansi dan integritas audit log terverifikasi | Dashboard transparansi `/transparency` (metrik agregat live, grafik tren, perbandingan instansi), hash chain SHA-256 (`FR-07`), `/admin/audit-logs`, tombol *Verify Integrity*, dan kasus uji *tampering*. | Dashboard transparansi publik dan verifikasi integritas kriptografis aktif. |
+| **Sprint 6 — Demo Mode, Hardening & Release** | Lingkungan demo terisolasi, pengujian keamanan menyeluruh, dan rilis | Portal `/demo` (30–40 tiket simulasi, 5 instansi, role switcher terisolasi dari production), pengujian RLS & rate limiting, aksesibilitas UI, bug fixing, dan deployment ke Vercel. | Prototype Civitas stabil, teruji, dan siap dipresentasikan. |
 
 # 15. Key Success Metrics (Prototype)
 
