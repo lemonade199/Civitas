@@ -1,13 +1,32 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured } from "./env";
+import { evaluateRouteAccess, type StaffSessionInfo } from "@/lib/auth/rbac";
+import type { UserRole } from "@/types/database";
+
+function needsStaffCheck(pathname: string): boolean {
+  return (
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
+    pathname === "/officer" ||
+    pathname.startsWith("/officer/") ||
+    pathname === "/login"
+  );
+}
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request,
   });
 
-  if (!isSupabaseConfigured()) {
+  const configured = isSupabaseConfigured();
+  const pathname = request.nextUrl.pathname;
+
+  if (!configured) {
+    const decision = evaluateRouteAccess(pathname, null, false);
+    if (!decision.allow) {
+      return NextResponse.redirect(new URL(decision.redirectTo, request.url));
+    }
     return supabaseResponse;
   }
 
@@ -35,7 +54,45 @@ export async function updateSession(request: NextRequest) {
   );
 
   // Refresh auth session if expired
-  await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!needsStaffCheck(pathname)) {
+    return supabaseResponse;
+  }
+
+  let staffInfo: StaffSessionInfo | null = null;
+  if (user) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role, is_active, agency_id")
+      .eq("id", user.id)
+      .maybeSingle<{
+        role: UserRole;
+        is_active: boolean;
+        agency_id: string | null;
+      }>();
+
+    if (profile) {
+      staffInfo = {
+        role: profile.role,
+        isActive: profile.is_active,
+        agencyId: profile.agency_id,
+      };
+    }
+  }
+
+  const decision = evaluateRouteAccess(pathname, staffInfo, true);
+  if (!decision.allow) {
+    const redirectResponse = NextResponse.redirect(
+      new URL(decision.redirectTo, request.url),
+    );
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      redirectResponse.cookies.set(cookie);
+    });
+    return redirectResponse;
+  }
 
   return supabaseResponse;
 }

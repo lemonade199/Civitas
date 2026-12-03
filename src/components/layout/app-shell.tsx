@@ -2,10 +2,11 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useCivitas } from "@/context/civitas-context";
+import { usePathname } from "next/navigation";
+import { logoutAction } from "@/app/login/actions";
+import type { AuthenticatedStaff } from "@/lib/auth/session";
+import { getDefaultPortalForRole } from "@/lib/auth/rbac";
 import { cn } from "@/lib/utils/cn";
-import type { MockRole } from "@/types/civitas";
 import {
   Activity,
   AlertTriangle,
@@ -20,8 +21,8 @@ import {
   Inbox,
   LayoutDashboard,
   LogIn,
+  LogOut,
   Menu,
-  RotateCcw,
   Search,
   Settings,
   Shield,
@@ -32,7 +33,6 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 
 interface NavItem {
   label: string;
@@ -77,87 +77,30 @@ const ADMIN_NAV: NavItem[] = [
   { label: "Pengaturan Sistem", href: "/admin/settings", icon: Settings },
 ];
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+interface AppShellProps {
+  children: React.ReactNode;
+  initialStaff: AuthenticatedStaff | null;
+}
+
+export function AppShell({ children, initialStaff }: AppShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
-  const {
-    role,
-    setRole,
-    agencies,
-    activeOfficerAgencyId,
-    setActiveOfficerAgencyId,
-    resetDemoData,
-  } = useCivitas();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Sync effective shell mode with route prefix if user navigates directly
-  const effectiveRole: MockRole = pathname.startsWith("/admin")
-    ? "ADMIN"
-    : pathname.startsWith("/officer")
-      ? "OFFICER"
-      : role;
+  const isAdminSidebar =
+    pathname.startsWith("/admin") && initialStaff?.role === "ADMIN";
+  const isOfficerSidebar =
+    pathname.startsWith("/officer") &&
+    (initialStaff?.role === "OFFICER" || initialStaff?.role === "ADMIN");
+  const isSidebarLayout = isAdminSidebar || isOfficerSidebar;
 
-  const isSidebarLayout =
-    effectiveRole === "OFFICER" || effectiveRole === "ADMIN";
-
-  const handleRoleSwitch = (nextRole: MockRole) => {
-    setRole(nextRole);
-    setMobileOpen(false);
-    if (nextRole === "CITIZEN") router.push("/");
-    if (nextRole === "OFFICER") router.push("/officer");
-    if (nextRole === "ADMIN") router.push("/admin");
-  };
-
-  const sidebarItems = effectiveRole === "ADMIN" ? ADMIN_NAV : OFFICER_NAV;
+  const sidebarItems = isAdminSidebar ? ADMIN_NAV : OFFICER_NAV;
+  const portalHref = initialStaff
+    ? getDefaultPortalForRole(initialStaff.role)
+    : "/login";
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
-      {/* Top Mockup Role Switcher Bar */}
-      <div className="sticky top-0 z-40 border-b border-white/10 bg-primary-deep text-primary-foreground">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-xs">
-          <div className="flex items-center gap-2">
-            <Badge variant="accent" className="text-[10px] uppercase tracking-wider">
-              Interactive Mockup
-            </Badge>
-            <span className="hidden sm:inline text-primary-foreground/80">
-              Preview Role Switcher (Simulasi Tanpa Login):
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(["CITIZEN", "OFFICER", "ADMIN"] as MockRole[]).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => handleRoleSwitch(r)}
-                className={cn(
-                  "rounded px-2.5 py-1 font-medium transition-colors cursor-pointer",
-                  effectiveRole === r
-                    ? "bg-accent text-accent-foreground"
-                    : "bg-white/10 text-primary-foreground/85 hover:bg-white/20",
-                )}
-              >
-                {r === "CITIZEN"
-                  ? "Warga (Public)"
-                  : r === "OFFICER"
-                    ? "Petugas (Officer)"
-                    : "Admin"}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={resetDemoData}
-              title="Reset data simulasi ke kondisi awal"
-              className="ml-1 inline-flex items-center gap-1 rounded bg-white/10 px-2 py-1 text-primary-foreground/85 hover:bg-white/20 cursor-pointer"
-            >
-              <RotateCcw className="h-3 w-3" />
-              <span className="hidden md:inline">Reset Data</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Navigation: Topbar for Citizen, Sidebar for Officer/Admin */}
       {!isSidebarLayout ? (
         <>
           <header className="border-b bg-card shadow-sm">
@@ -201,15 +144,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </nav>
 
               <div className="hidden md:flex items-center gap-2">
-                <Button variant="outline" size="sm" asChild>
-                  <Link href="/login">
-                    <LogIn className="h-4 w-4" />
-                    Login Staf
-                  </Link>
-                </Button>
-                <Button size="sm" asChild>
-                  <Link href="/report">Buat Laporan</Link>
-                </Button>
+                {initialStaff ? (
+                  <>
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href={portalHref}>
+                        <LayoutDashboard className="h-4 w-4" />
+                        {initialStaff.role === "ADMIN"
+                          ? "Dashboard Admin"
+                          : "Dashboard Petugas"}
+                      </Link>
+                    </Button>
+                    <form action={logoutAction}>
+                      <Button type="submit" variant="ghost" size="sm">
+                        <LogOut className="h-4 w-4" />
+                        Keluar
+                      </Button>
+                    </form>
+                  </>
+                ) : (
+                  <>
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href="/login">
+                        <LogIn className="h-4 w-4" />
+                        Login Staf
+                      </Link>
+                    </Button>
+                    <Button size="sm" asChild>
+                      <Link href="/report">Buat Laporan</Link>
+                    </Button>
+                  </>
+                )}
               </div>
 
               <button
@@ -240,16 +204,59 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Link>
                 ))}
                 <div className="pt-2 flex gap-2">
-                  <Button variant="outline" size="sm" className="flex-1" asChild>
-                    <Link href="/login" onClick={() => setMobileOpen(false)}>
-                      Login Staf
-                    </Link>
-                  </Button>
-                  <Button size="sm" className="flex-1" asChild>
-                    <Link href="/report" onClick={() => setMobileOpen(false)}>
-                      Buat Laporan
-                    </Link>
-                  </Button>
+                  {initialStaff ? (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1"
+                        asChild
+                      >
+                        <Link
+                          href={portalHref}
+                          onClick={() => setMobileOpen(false)}
+                        >
+                          {initialStaff.role === "ADMIN"
+                            ? "Dashboard Admin"
+                            : "Dashboard Petugas"}
+                        </Link>
+                      </Button>
+                      <form action={logoutAction} className="flex-1">
+                        <Button
+                          type="submit"
+                          variant="ghost"
+                          size="sm"
+                          className="w-full"
+                        >
+                          Keluar
+                        </Button>
+                      </form>
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1"
+                        asChild
+                      >
+                        <Link
+                          href="/login"
+                          onClick={() => setMobileOpen(false)}
+                        >
+                          Login Staf
+                        </Link>
+                      </Button>
+                      <Button size="sm" className="flex-1" asChild>
+                        <Link
+                          href="/report"
+                          onClick={() => setMobileOpen(false)}
+                        >
+                          Buat Laporan
+                        </Link>
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
             )}
@@ -277,9 +284,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       CIVITAS
                     </span>
                     <span className="block text-[10px] uppercase tracking-wider text-white/60">
-                      {effectiveRole === "ADMIN"
-                        ? "Admin Portal"
-                        : "Officer Portal"}
+                      {isAdminSidebar ? "Admin Portal" : "Officer Portal"}
                     </span>
                   </div>
                 </Link>
@@ -298,22 +303,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
-            {effectiveRole === "OFFICER" && !collapsed && (
-              <div className="border-b border-white/10 p-3">
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-white/60 mb-1">
-                  Instansi Petugas
-                </label>
-                <select
-                  value={activeOfficerAgencyId}
-                  onChange={(e) => setActiveOfficerAgencyId(e.target.value)}
-                  className="w-full rounded-md border border-white/20 bg-primary px-2.5 py-1.5 text-xs font-medium text-white"
-                >
-                  {agencies.map((ag) => (
-                    <option key={ag.id} value={ag.id}>
-                      {ag.name}
-                    </option>
-                  ))}
-                </select>
+            {initialStaff && !collapsed && (
+              <div className="border-b border-white/10 px-3 py-2.5 text-xs">
+                <p className="font-semibold text-white truncate">
+                  {initialStaff.fullName}
+                </p>
+                <p className="text-[11px] text-white/70 truncate">
+                  {initialStaff.role}
+                  {initialStaff.agencyName
+                    ? ` • ${initialStaff.agencyName}`
+                    : ""}
+                </p>
               </div>
             )}
 
@@ -344,7 +344,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               })}
             </nav>
 
-            <div className="border-t border-white/10 p-2">
+            <div className="border-t border-white/10 p-2 space-y-1">
               <Link
                 href="/"
                 className={cn(
@@ -355,6 +355,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Home className="h-4 w-4 shrink-0" />
                 {!collapsed && <span>Portal Publik</span>}
               </Link>
+              <form action={logoutAction}>
+                <button
+                  type="submit"
+                  title={collapsed ? "Keluar" : undefined}
+                  className={cn(
+                    "flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-white/70 hover:bg-white/10 hover:text-white cursor-pointer",
+                    collapsed && "justify-center px-2",
+                  )}
+                >
+                  <LogOut className="h-4 w-4 shrink-0" />
+                  {!collapsed && <span>Keluar</span>}
+                </button>
+              </form>
             </div>
           </aside>
 
@@ -371,15 +384,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Menu className="h-5 w-5" />
                 </button>
                 <span className="font-bold text-primary-deep">
-                  CIVITAS {effectiveRole}
+                  CIVITAS {isAdminSidebar ? "ADMIN" : "OFFICER"}
                 </span>
               </div>
-              <Link
-                href="/"
-                className="text-xs font-medium text-primary underline"
-              >
-                Beranda Publik
-              </Link>
+              <form action={logoutAction}>
+                <button
+                  type="submit"
+                  className="text-xs font-medium text-primary underline cursor-pointer"
+                >
+                  Keluar
+                </button>
+              </form>
             </header>
 
             {mobileOpen && (

@@ -1,18 +1,9 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
-
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  variable: "--font-plus-jakarta",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  variable: "--font-jetbrains-mono",
-  display: "swap",
-});
+import { getCurrentStaff } from "@/lib/auth/session";
+import { CivitasProvider } from "@/context/civitas-context";
+import { AppShell } from "@/components/layout/app-shell";
+import { ToastViewport } from "@/components/shared/toast-viewport";
 
 export const metadata: Metadata = {
   title: {
@@ -23,18 +14,20 @@ export const metadata: Metadata = {
     "Platform digital untuk menyampaikan laporan permasalahan publik dan memantau proses penanganannya secara transparan.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const staff = await getCurrentStaff();
+
   return (
-    <html
-      lang="id"
-      className={`${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
-    >
+    <html lang="id">
       <body className="min-h-screen bg-background text-foreground">
-        {children}
+        <CivitasProvider>
+          <AppShell initialStaff={staff}>{children}</AppShell>
+          <ToastViewport />
+        </CivitasProvider>
       </body>
     </html>
   );
