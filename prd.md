@@ -88,7 +88,7 @@ Contoh: “kabel putus” → kategori kelistrikan, instansi terkait, prioritas 
 
 ## FR-03 — Ticket Management & Tracking
 
-Setiap laporan memiliki ID dan tracking code unik. Warga dapat melacak tanpa login, melihat status, instansi, timeline, SLA, jumlah pengalihan, catatan publik, dan bukti penyelesaian yang diizinkan. Data pribadi serta catatan internal tidak ditampilkan. Laporan ditolak harus memiliki alasan; laporan selesai harus memiliki catatan penyelesaian.
+Setiap laporan memiliki ID dan tracking code unik. Warga dapat melacak tanpa login, melihat status, instansi, timeline, SLA, jumlah pengalihan, catatan publik, dan bukti penyelesaian yang diizinkan. Perangkat pelapor dapat menyimpan daftar kode tracking yang pernah dikirim secara lokal (`localStorage`) untuk memudahkan akses ulang tanpa akun. Data pribadi serta catatan internal tidak ditampilkan. Laporan ditolak harus memiliki alasan; laporan selesai harus memiliki catatan penyelesaian.
 
 ## FR-04 — SLA Monitoring
 
@@ -149,12 +149,18 @@ SLA durations are configurable examples. The product must define calendar time v
 | Transparency Dashboard | /transparency           | Public           |
 | Login                  | /login                  | Officer/Admin    |
 | Officer Dashboard      | /officer                | Officer          |
+| Officer Tickets        | /officer/tickets        | Officer          |
 | Officer Ticket Detail  | /officer/tickets/\[id\] | Officer          |
+| Officer Profile        | /officer/profile        | Officer          |
 | Admin Dashboard        | /admin                  | Admin            |
 | Admin Tickets          | /admin/tickets          | Admin            |
+| SLA Monitoring         | /admin/sla              | Admin            |
+| Escalation Management  | /admin/escalations      | Admin            |
 | Agency Management      | /admin/agencies         | Admin            |
 | User Management        | /admin/users            | Admin            |
+| Triage Rules           | /admin/triage-rules     | Admin            |
 | Audit Logs             | /admin/audit-logs       | Admin            |
+| System Settings        | /admin/settings         | Admin            |
 | Demo Portal            | /demo                   | Demo environment |
 
 # 7. Database Design — Supabase PostgreSQL
@@ -169,7 +175,7 @@ id UUID PK; name TEXT; code TEXT unique; description TEXT; is_active BOOLEAN; cr
 
 ## tickets
 
-id UUID PK; tracking_code TEXT unique; title TEXT; description TEXT; category TEXT; location_text TEXT; priority ENUM (LOW/MEDIUM/HIGH/EMERGENCY); status ENUM (NEW/ACCEPTED/IN_PROGRESS/COMPLETED/REJECTED); urgency_score INTEGER; triage_reason TEXT; agency_id UUID FK; reporter_name/contact nullable; is_anonymous BOOLEAN; sla_duration_minutes INTEGER; sla_deadline TIMESTAMPTZ; is_escalated BOOLEAN; transfer_count INTEGER; support_count INTEGER; completed_at TIMESTAMPTZ; created_at/updated_at TIMESTAMPTZ.
+id UUID PK; tracking_code TEXT unique; title TEXT; description TEXT; category TEXT; location_text TEXT (alamat, kelurahan, RT/RW); priority ENUM (LOW/MEDIUM/HIGH/EMERGENCY); status ENUM (NEW/ACCEPTED/IN_PROGRESS/COMPLETED/REJECTED); urgency_score INTEGER; triage_reason TEXT; matched_keywords TEXT[]; agency_id UUID FK; reporter_name/contact nullable; is_anonymous BOOLEAN; sla_duration_minutes INTEGER; sla_deadline TIMESTAMPTZ; is_escalated BOOLEAN; escalated_at TIMESTAMPTZ nullable; escalation_reason TEXT nullable; transfer_count INTEGER; support_count INTEGER; completed_at TIMESTAMPTZ; created_at/updated_at TIMESTAMPTZ.
 
 ## ticket_evidence
 
@@ -194,6 +200,10 @@ id UUID PK; keyword TEXT; category TEXT; agency_id UUID FK; priority ENUM; urgen
 ## ticket_supports
 
 id UUID PK; ticket_id UUID FK; fingerprint TEXT; created_at TIMESTAMPTZ. Pseudonymous support record to limit repeated support.
+
+## system_settings
+
+key TEXT PK; value JSONB; updated_by UUID nullable FK; updated_at TIMESTAMPTZ. Stores platform-wide configuration such as SLA calculation mode (calendar vs business hours) and public endpoint rate-limit thresholds.
 
 ## 7.1 Database Relationship Summary
 
@@ -253,7 +263,7 @@ Schema is a conceptual baseline. Before implementation, add indexes, check const
 | Integrity       | Hash chain verification available.                                                                       |
 | Maintainability | Modular architecture, reusable UI, strict types.                                                         |
 | Scalability     | Can add agencies/categories without redesign.                                                            |
-| Accessibility   | Contrast, keyboard navigation, labels, readable states.                                                  |
+| Accessibility   | Contrast, keyboard navigation, labels, readable states, plus optional client-side text scaling, high-contrast mode, and read-aloud. |
 | Reliability     | Transactional updates and audit events; handle errors without partial data.                              |
 | Consistency     | Status, ticket timeline, SLA, audit record remain synchronized.                                          |
 
