@@ -129,6 +129,8 @@ export function ReportForm({
   const [fileError, setFileError] = useState<string | null>(null);
   const [triagePreview, setTriagePreview] =
     useState<PublicTriagePreview | null>(null);
+  const [triageLoading, setTriageLoading] = useState(false);
+  const [triageError, setTriageError] = useState<string | null>(null);
   const [similarTickets, setSimilarTickets] = useState<PublicSimilarTicket[]>(
     [],
   );
@@ -172,6 +174,8 @@ export function ReportForm({
       .join(" ");
 
     const timer = setTimeout(async () => {
+      setTriageLoading(true);
+      setTriageError(null);
       try {
         const res = await fetch("/api/reports/triage-preview", {
           method: "POST",
@@ -184,15 +188,23 @@ export function ReportForm({
           }),
           signal: controller.signal,
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          setTriageError("Pratinjau klasifikasi sementara tidak tersedia.");
+          setTriageLoading(false);
+          return;
+        }
         const json = (await res.json()) as {
           triage: PublicTriagePreview | null;
           similar: PublicSimilarTicket[];
         };
         setTriagePreview(json.triage ?? null);
         setSimilarTickets(json.similar ?? []);
+        setTriageLoading(false);
       } catch {
-        // ignore abort or transient preview failure
+        if (!controller.signal.aborted) {
+          setTriageError("Gagal memuat pratinjau klasifikasi.");
+          setTriageLoading(false);
+        }
       }
     }, 400);
 
@@ -212,6 +224,10 @@ export function ReportForm({
 
   const activeTriagePreview =
     supabaseConfigured && hasPreviewQuery ? triagePreview : null;
+  const activeTriageLoading =
+    supabaseConfigured && hasPreviewQuery && triageLoading;
+  const activeTriageError =
+    supabaseConfigured && hasPreviewQuery ? triageError : null;
   const activeSimilarTickets =
     supabaseConfigured && hasPreviewQuery ? similarTickets : [];
 
@@ -464,14 +480,20 @@ export function ReportForm({
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <label
-                  htmlFor="report-title"
-                  className="mb-1.5 block text-sm font-medium"
-                >
-                  Judul Laporan <span className="text-destructive">*</span>
-                </label>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="report-title"
+                    className="block text-sm font-medium"
+                  >
+                    Judul Laporan <span className="text-destructive">*</span>
+                  </label>
+                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                    {watchedTitle.length}/120
+                  </span>
+                </div>
                 <Input
                   id="report-title"
+                  maxLength={120}
                   aria-required="true"
                   aria-invalid={Boolean(errors.title)}
                   aria-describedby={
@@ -491,15 +513,21 @@ export function ReportForm({
               </div>
 
               <div>
-                <label
-                  htmlFor="report-description"
-                  className="mb-1.5 block text-sm font-medium"
-                >
-                  Deskripsi Laporan <span className="text-destructive">*</span>
-                </label>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="report-description"
+                    className="block text-sm font-medium"
+                  >
+                    Deskripsi Laporan <span className="text-destructive">*</span>
+                  </label>
+                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                    {watchedDescription.length}/2000
+                  </span>
+                </div>
                 <textarea
                   id="report-description"
                   rows={4}
+                  maxLength={2000}
                   aria-required="true"
                   aria-invalid={Boolean(errors.description)}
                   aria-describedby={
@@ -687,7 +715,11 @@ export function ReportForm({
                         disabled={supported || supportingCode !== null}
                         onClick={() => handleSupportSimilar(st.trackingCode)}
                       >
-                        <ThumbsUp className="h-3.5 w-3.5" />
+                        {supportingCode === st.trackingCode ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <ThumbsUp className="h-3.5 w-3.5" />
+                        )}
                         {supported ? "Didukung" : "Dukung"} ({st.supportCount})
                       </Button>
                     </div>
@@ -875,7 +907,14 @@ export function ReportForm({
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-sm" aria-live="polite">
-              {!activeTriagePreview ? (
+              {activeTriageLoading ? (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Menganalisis klasifikasi laporan...</span>
+                </div>
+              ) : activeTriageError ? (
+                <p className="text-xs text-destructive">{activeTriageError}</p>
+              ) : !activeTriagePreview ? (
                 <p className="text-xs text-muted-foreground">
                   {supabaseConfigured
                     ? "Mulai ketik judul atau deskripsi laporan untuk melihat pratinjau kategori, instansi tujuan, dan estimasi SLA."
@@ -958,7 +997,7 @@ export function ReportForm({
         open={Boolean(pendingValues)}
         onOpenChange={(open) => !open && !submitting && setPendingValues(null)}
       >
-        <DialogContent>
+        <DialogContent hideCloseButton={submitting}>
           <DialogHeader>
             <DialogTitle>Konfirmasi Pengiriman Laporan</DialogTitle>
             <DialogDescription>

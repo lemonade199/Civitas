@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logoutAction } from "@/app/login/actions";
@@ -87,6 +87,17 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
+
   const isAdminSidebar =
     pathname.startsWith("/admin") && initialStaff?.role === "ADMIN";
   const isOfficerSidebar =
@@ -101,6 +112,12 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:shadow-lg"
+      >
+        Lewati ke konten utama
+      </a>
       {!isSidebarLayout ? (
         <>
           <header className="border-b bg-card shadow-sm">
@@ -119,7 +136,10 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                 </div>
               </Link>
 
-              <nav className="hidden md:flex items-center gap-1">
+              <nav
+                aria-label="Navigasi utama"
+                className="hidden md:flex items-center gap-1"
+              >
                 {CITIZEN_NAV.map((item) => {
                   const active =
                     item.href === "/"
@@ -129,6 +149,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                     <Link
                       key={item.href}
                       href={item.href}
+                      aria-current={active ? "page" : undefined}
                       className={cn(
                         "inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
                         active
@@ -181,6 +202,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                 className="md:hidden rounded-md p-2 text-foreground hover:bg-muted cursor-pointer"
                 onClick={() => setMobileOpen((v) => !v)}
                 aria-label="Toggle menu"
+                aria-expanded={mobileOpen}
               >
                 {mobileOpen ? (
                   <X className="h-5 w-5" />
@@ -191,18 +213,33 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
             </div>
 
             {mobileOpen && (
-              <div className="border-t bg-card px-4 py-3 md:hidden space-y-1">
-                {CITIZEN_NAV.map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileOpen(false)}
-                    className="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium hover:bg-muted"
-                  >
-                    <item.icon className="h-4 w-4" />
-                    {item.label}
-                  </Link>
-                ))}
+              <nav
+                aria-label="Navigasi utama mobile"
+                className="border-t bg-card px-4 py-3 md:hidden space-y-1"
+              >
+                {CITIZEN_NAV.map((item) => {
+                  const active =
+                    item.href === "/"
+                      ? pathname === "/"
+                      : pathname.startsWith(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => setMobileOpen(false)}
+                      className={cn(
+                        "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                        active
+                          ? "bg-primary text-white"
+                          : "hover:bg-muted",
+                      )}
+                    >
+                      <item.icon className="h-4 w-4" />
+                      {item.label}
+                    </Link>
+                  );
+                })}
                 <div className="pt-2 flex gap-2">
                   {initialStaff ? (
                     <>
@@ -258,11 +295,13 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                     </>
                   )}
                 </div>
-              </div>
+              </nav>
             )}
           </header>
 
-          <main className="flex-1">{children}</main>
+          <main id="main-content" className="flex-1">
+            {children}
+          </main>
         </>
       ) : (
         <div className="flex flex-1">
@@ -317,7 +356,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
               </div>
             )}
 
-            <nav className="flex-1 space-y-1 p-2">
+            <nav aria-label="Navigasi portal" className="flex-1 space-y-1 p-2">
               {sidebarItems.map((item) => {
                 const baseHref = item.href.split("?")[0];
                 const active =
@@ -328,6 +367,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                   <Link
                     key={item.href}
                     href={item.href}
+                    aria-current={active ? "page" : undefined}
                     title={collapsed ? item.label : undefined}
                     className={cn(
                       "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
@@ -380,6 +420,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                   onClick={() => setMobileOpen((v) => !v)}
                   className="rounded-md p-1.5 hover:bg-muted cursor-pointer"
                   aria-label="Menu"
+                  aria-expanded={mobileOpen}
                 >
                   <Menu className="h-5 w-5" />
                 </button>
@@ -398,22 +439,41 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
             </header>
 
             {mobileOpen && (
-              <div className="border-b bg-card p-3 md:hidden space-y-1">
-                {sidebarItems.map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileOpen(false)}
-                    className="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium hover:bg-muted"
-                  >
-                    <item.icon className="h-4 w-4" />
-                    {item.label}
-                  </Link>
-                ))}
-              </div>
+              <nav
+                aria-label="Navigasi portal mobile"
+                className="border-b bg-card p-3 md:hidden space-y-1"
+              >
+                {sidebarItems.map((item) => {
+                  const baseHref = item.href.split("?")[0];
+                  const active =
+                    baseHref === "/officer" || baseHref === "/admin"
+                      ? pathname === baseHref
+                      : pathname.startsWith(baseHref);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => setMobileOpen(false)}
+                      className={cn(
+                        "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                        active
+                          ? "bg-primary text-white"
+                          : "hover:bg-muted",
+                      )}
+                    >
+                      <item.icon className="h-4 w-4" />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </nav>
             )}
 
-            <main className="flex-1 p-4 sm:p-6 overflow-x-hidden">
+            <main
+              id="main-content"
+              className="flex-1 p-4 sm:p-6 overflow-x-hidden"
+            >
               {children}
             </main>
           </div>

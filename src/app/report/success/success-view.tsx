@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { formatSlaMinutesLabel } from "@/lib/sla";
 import { PriorityBadge } from "@/components/shared/status-badges";
@@ -19,7 +19,6 @@ import {
   CheckCircle2,
   Copy,
   FilePlus2,
-  QrCode,
   Search,
   Sparkles,
 } from "lucide-react";
@@ -40,8 +39,47 @@ function readSessionSummary(code: string | null): string | null {
   }
 }
 
+function isValidSummary(value: unknown): value is SubmittedReportSummary {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.trackingCode === "string" &&
+    typeof v.category === "string" &&
+    typeof v.priority === "string" &&
+    typeof v.agencyName === "string" &&
+    typeof v.slaDurationMinutes === "number" &&
+    typeof v.slaDeadline === "string" &&
+    Array.isArray(v.matchedKeywords)
+  );
+}
+
+function formatWibDeadline(iso: string): string | null {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return (
+    new Intl.DateTimeFormat("id-ID", {
+      timeZone: "Asia/Jakarta",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(d) + " WIB"
+  );
+}
+
 export function SuccessView({ code, serverSummary }: SuccessViewProps) {
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
   const rawStored = useSyncExternalStore(
     noopSubscribe,
     () => readSessionSummary(code),
@@ -51,7 +89,10 @@ export function SuccessView({ code, serverSummary }: SuccessViewProps) {
   let storedSummary: SubmittedReportSummary | null = null;
   if (!serverSummary && rawStored) {
     try {
-      storedSummary = JSON.parse(rawStored) as SubmittedReportSummary;
+      const parsed: unknown = JSON.parse(rawStored);
+      if (isValidSummary(parsed)) {
+        storedSummary = parsed;
+      }
     } catch {
       storedSummary = null;
     }
@@ -88,12 +129,20 @@ export function SuccessView({ code, serverSummary }: SuccessViewProps) {
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(summary.trackingCode);
+      setCopied(true);
+      setCopyFailed(false);
     } catch {
-      // ignore clipboard fallback
+      setCopied(false);
+      setCopyFailed(true);
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => {
+      setCopied(false);
+      setCopyFailed(false);
+    }, 2000);
   };
+
+  const formattedDeadline = formatWibDeadline(summary.slaDeadline);
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
@@ -121,7 +170,7 @@ export function SuccessView({ code, serverSummary }: SuccessViewProps) {
                 {summary.trackingCode}
               </p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-col items-end gap-1">
               <Button variant="outline" onClick={handleCopy}>
                 {copied ? (
                   <Check className="h-4 w-4 text-sla-safe" />
@@ -130,12 +179,11 @@ export function SuccessView({ code, serverSummary }: SuccessViewProps) {
                 )}
                 {copied ? "Tersalin" : "Salin Kode"}
               </Button>
-              <div
-                className="flex h-14 w-14 items-center justify-center rounded-md border bg-card text-primary"
-                title="QR Code Tracking"
-              >
-                <QrCode className="h-9 w-9" />
-              </div>
+              {copyFailed && (
+                <span className="text-[11px] text-destructive">
+                  Gagal menyalin otomatis. Salin kode secara manual.
+                </span>
+              )}
             </div>
           </div>
 
@@ -168,6 +216,11 @@ export function SuccessView({ code, serverSummary }: SuccessViewProps) {
                 <p className="font-mono font-semibold">
                   {formatSlaMinutesLabel(summary.slaDurationMinutes)}
                 </p>
+                {formattedDeadline && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Batas target: {formattedDeadline}
+                  </p>
+                )}
               </div>
             </div>
             {summary.matchedKeywords.length > 0 && (
