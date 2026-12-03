@@ -31,13 +31,23 @@ export function sanitizeRedirectPath(
     trimmed.startsWith("//") ||
     trimmed.startsWith("/\\") ||
     trimmed.includes("://") ||
-    /[\r\n\t\0]/.test(trimmed) ||
-    matchesPrefix(trimmed, "/login")
+    /[\r\n\t\0]/.test(trimmed)
   ) {
     return fallback;
   }
 
-  if (role === "OFFICER" && matchesPrefix(trimmed, "/admin")) {
+  let parsedPath = trimmed;
+  try {
+    parsedPath = new URL(trimmed, "http://localhost").pathname;
+  } catch {
+    return fallback;
+  }
+
+  if (matchesPrefix(parsedPath, "/login")) {
+    return fallback;
+  }
+
+  if (role === "OFFICER" && matchesPrefix(parsedPath, "/admin")) {
     return "/officer";
   }
 

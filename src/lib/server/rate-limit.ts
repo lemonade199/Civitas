@@ -95,7 +95,10 @@ export function getRateLimitKey(scope: string, request: Request): string {
 }
 
 export function getSupportFingerprint(request: Request): string {
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY || "civitas-dev-salt";
+  const secret =
+    process.env.SUPPORT_FINGERPRINT_SECRET ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    "civitas-dev-salt";
   return createHmac("sha256", secret)
     .update(getTrustedClientIp(request))
     .digest("hex");

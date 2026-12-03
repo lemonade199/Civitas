@@ -121,10 +121,12 @@ function tokenize(text: string): string[] {
 }
 
 function matchesKeyword(haystack: string, keyword: string): boolean {
-  const normalized = keyword.trim().toLowerCase();
-  if (!normalized) return false;
-  const escaped = normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`).test(haystack);
+  const words = keyword.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return false;
+  const pattern = words
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("[\\s-]+");
+  return new RegExp(`(?:^|[^a-z0-9])${pattern}(?:$|[^a-z0-9])`).test(haystack);
 }
 
 export function classifyReport(input: {
@@ -143,7 +145,7 @@ export function classifyReport(input: {
   }
 
   const agencyById = new Map(activeAgencies.map((a) => [a.id, a]));
-  const haystack = `${input.title} ${input.description}`.toLowerCase();
+  const haystack = `${input.title} | ${input.description}`.toLowerCase();
 
   const matched = input.rules
     .filter(
@@ -180,7 +182,7 @@ export function classifyReport(input: {
   }
 
   const fallback = CATEGORY_DEFAULT_MAP[input.category] ?? {
-    agencyCode: "",
+    agencyCode: "DPU",
     priority: "LOW" as TicketPriority,
     score: 40,
     sla: 7 * 24 * 60,

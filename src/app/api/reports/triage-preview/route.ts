@@ -26,6 +26,14 @@ export async function POST(request: Request) {
     );
   }
 
+  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) {
+    return NextResponse.json(
+      { error: "Content-Type harus application/json." },
+      { status: 415 },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -117,7 +125,7 @@ export async function POST(request: Request) {
     : null;
 
   const rawSimilar =
-    title.length >= 4 && activeTickets
+    title.length >= 8 && activeTickets
       ? scoreSimilarTickets(
           {
             title,
@@ -143,16 +151,19 @@ export async function POST(request: Request) {
         )
       : [];
 
-  const similar = rawSimilar.map((item) => ({
-    trackingCode: item.trackingCode,
-    title: item.title,
-    category: item.category,
-    locationText: item.locationText,
-    status: item.status,
-    priority: item.priority,
-    supportCount: item.supportCount,
-    createdAt: item.createdAt,
-  }));
+  const similar = rawSimilar.map((item) => {
+    const kelMatch = item.locationText.match(/Kel\.\s*[^,]+/i);
+    return {
+      trackingCode: item.trackingCode,
+      title: item.title,
+      category: item.category,
+      locationText: kelMatch ? kelMatch[0].trim() : item.locationText,
+      status: item.status,
+      priority: item.priority,
+      supportCount: item.supportCount,
+      createdAt: item.createdAt,
+    };
+  });
 
   return NextResponse.json({
     configured: true,

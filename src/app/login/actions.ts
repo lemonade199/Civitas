@@ -69,7 +69,7 @@ export async function loginAction(
   if (profileError || !profile || !profile.is_active) {
     await supabase.auth.signOut();
     return {
-      error: "Akun staf belum aktif atau belum terdaftar pada tabel profiles.",
+      error: "Akun staf belum aktif atau tidak memiliki akses portal.",
     };
   }
 

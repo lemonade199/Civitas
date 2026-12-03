@@ -35,13 +35,21 @@ async function getRuntimeSettings(admin: ReturnType<typeof createAdminClient>) {
     return settingsCache;
   }
 
-  const { data: settingsRows } = await admin
+  const { data: settingsRows, error } = await admin
     .from("system_settings")
     .select("key, value")
     .in("key", ["sla_mode", "public_rate_limit_per_min"]);
 
   let slaMode: "CALENDAR" | "BUSINESS" = "CALENDAR";
   let rateLimitPerMin = 5;
+
+  if (error) {
+    return {
+      slaMode,
+      rateLimitPerMin,
+      expiresAt: now,
+    };
+  }
 
   for (const row of settingsRows ?? []) {
     if (row.key === "sla_mode" && row.value === "BUSINESS") {
@@ -80,7 +88,10 @@ export async function POST(request: Request) {
   }
 
   // Enforce baseline rate limit before any DB call
-  const limitPerMin = settingsCache?.rateLimitPerMin ?? 5;
+  const limitPerMin =
+    settingsCache && settingsCache.expiresAt > Date.now()
+      ? settingsCache.rateLimitPerMin
+      : 5;
   const rate = checkRateLimit(getRateLimitKey("report", request), limitPerMin);
   if (!rate.allowed) {
     return NextResponse.json(
@@ -93,6 +104,17 @@ export async function POST(request: Request) {
         headers: { "Retry-After": String(rate.retryAfterSeconds) },
       },
     );
+  }
+
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const contentLength = Number(contentLengthHeader);
+    if (Number.isFinite(contentLength) && contentLength > 5 * 1024 * 1024) {
+      return NextResponse.json(
+        { error: "Ukuran total payload melebihi batas." },
+        { status: 413 },
+      );
+    }
   }
 
   let formData: FormData;
@@ -178,7 +200,7 @@ export async function POST(request: Request) {
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const detected = detectEvidenceMimeFromBytes(buffer);
-    if (!detected) {
+    if (!detected || (file.type && file.type !== detected.mime)) {
       return NextResponse.json(
         {
           error: `Isi file "${file.name}" tidak cocok dengan format JPG, PNG, WebP, atau PDF yang aman.`,
@@ -251,7 +273,6 @@ export async function POST(request: Request) {
   try {
     for (const file of preparedFiles) {
       const storagePath = `${ticketId}/${randomUUID()}-${file.safeName}`;
-      uploadedPaths.push(storagePath);
 
       const { error: uploadErr } = await admin.storage
         .from("ticket-evidence")
@@ -261,6 +282,7 @@ export async function POST(request: Request) {
         });
       if (uploadErr) throw uploadErr;
 
+      uploadedPaths.push(storagePath);
       evidenceMeta.push({
         storage_path: storagePath,
         file_name: file.safeName,
@@ -347,14 +369,31 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (err) {
-    console.error("[api/reports] submit failed", {
-      message: err instanceof Error ? err.message : "unknown",
-    });
+    const errorInfo =
+      err instanceof Error
+        ? { message: err.message }
+        : typeof err === "object" && err !== null && "message" in err
+          ? {
+              message: String((err as { message: unknown }).message),
+              code:
+                "code" in err
+                  ? String((err as { code: unknown }).code)
+                  : undefined,
+            }
+          : { message: "unknown" };
+    console.error("[api/reports] submit failed", errorInfo);
     if (uploadedPaths.length > 0) {
       try {
-        await admin.storage.from("ticket-evidence").remove(uploadedPaths);
+        const { error: removeErr } = await admin.storage
+          .from("ticket-evidence")
+          .remove(uploadedPaths);
+        if (removeErr) {
+          console.error("[api/reports] storage cleanup failed", {
+            message: removeErr.message,
+          });
+        }
       } catch {
-        // best-effort storage cleanup
+        console.error("[api/reports] storage cleanup threw");
       }
     }
     return NextResponse.json(

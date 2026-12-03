@@ -21,7 +21,7 @@ interface LoginFormProps {
 
 const URL_ERROR_MESSAGES: Record<string, string> = {
   unconfigured:
-    "Kredensial Supabase belum dikonfigurasi pada .env.local. Login staf membutuhkan proyek Supabase aktif.",
+    "Layanan autentikasi belum aktif di lingkungan ini. Hubungi administrator sistem.",
   inactive: "Akun Anda sedang nonaktif. Hubungi Admin platform.",
   unauthorized: "Anda tidak memiliki izin mengakses halaman tersebut.",
 };

@@ -118,6 +118,7 @@ export async function getPublicTicketByCode(
       .select("id, event_type, public_note, created_at, profiles(role)")
       .eq("ticket_id", ticketRow.id)
       .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
       .returns<RawPublicEventRow[]>(),
     admin
       .from("ticket_evidence")
@@ -154,16 +155,34 @@ export async function getPublicTicketByCode(
       .returns<SimilarCandidateRow[]>(),
   ]);
 
-  if (eventsRes.error) {
+  if (
+    eventsRes.error ||
+    publicEvidenceRes.error ||
+    privateEvidenceCountRes.error ||
+    auditCountRes.error ||
+    auditLatestRes.error
+  ) {
     return { status: "error", code };
   }
 
   const publicEvidenceRows = publicEvidenceRes.data ?? [];
   const evidence: PublicTicketEvidence[] = await Promise.all(
     publicEvidenceRows.map(async (ev) => {
-      const { data: signedData } = await admin.storage
-        .from("ticket-evidence")
-        .createSignedUrl(ev.storage_path, 300);
+      let signedUrl: string | null = null;
+      try {
+        const { data: signedData } = await admin.storage
+          .from("ticket-evidence")
+          .createSignedUrl(
+            ev.storage_path,
+            300,
+            ev.mime_type === "application/pdf"
+              ? { download: ev.file_name }
+              : undefined,
+          );
+        signedUrl = signedData?.signedUrl ?? null;
+      } catch {
+        signedUrl = null;
+      }
 
       return {
         id: ev.id,
@@ -172,7 +191,7 @@ export async function getPublicTicketByCode(
         mimeType: ev.mime_type,
         fileSize: ev.file_size,
         uploadedAt: ev.uploaded_at,
-        signedUrl: signedData?.signedUrl ?? null,
+        signedUrl,
       };
     }),
   );

@@ -51,9 +51,12 @@ export function getSlaMetrics(
       utilizationPct,
       remainingMs: deadlineMs - endMs,
       isOverdue: isLate,
-      countdownText: isLate
-        ? `Selesai terlambat ${formatDuration(endMs - deadlineMs)}`
-        : "Selesai tepat waktu",
+      countdownText:
+        ticket.status === "REJECTED"
+          ? "Laporan ditolak"
+          : isLate
+            ? `Selesai terlambat ${formatDuration(endMs - deadlineMs)}`
+            : "Selesai tepat waktu",
     };
   }
 

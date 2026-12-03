@@ -146,9 +146,14 @@ export function detectEvidenceMimeFromBytes(bytes: Uint8Array): {
     bytes[3] === 0x46 &&
     bytes[4] === 0x2d
   ) {
-    // Reject PDFs containing active JavaScript/launch actions
+    // Reject PDFs containing active JavaScript, launch/form actions, or hex-escaped names
     const text = Buffer.from(bytes).toString("latin1");
-    if (/\/(JavaScript|JS|OpenAction|Launch)\b/i.test(text)) {
+    if (
+      /\/(JavaScript|JS|OpenAction|Launch|AA|SubmitForm|ImportData|GoToR|RichMedia|EmbeddedFile|XFA|AcroForm)\b/i.test(
+        text,
+      ) ||
+      /\/[A-Za-z0-9]*#[0-9a-f]{2}/i.test(text)
+    ) {
       return null;
     }
     return { mime: "application/pdf", ext: ".pdf" };
