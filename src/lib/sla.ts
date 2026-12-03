@@ -1,4 +1,12 @@
-import type { SlaHealth, Ticket, TicketPriority, TicketStatus } from "@/types/civitas";
+import type { SlaHealth, TicketPriority, TicketStatus } from "@/types/civitas";
+
+export interface SlaTicketInput {
+  createdAt: string;
+  slaDeadline: string;
+  status: TicketStatus;
+  completedAt: string | null;
+  updatedAt: string;
+}
 
 export const PRIORITY_SLA_MINUTES: Record<TicketPriority, number> = {
   EMERGENCY: 4 * 60, // 4 jam
@@ -22,7 +30,10 @@ export const STATUS_LABELS: Record<TicketStatus, string> = {
   REJECTED: "Ditolak",
 };
 
-export function getSlaMetrics(ticket: Ticket, nowMs: number = Date.now()) {
+export function getSlaMetrics(
+  ticket: SlaTicketInput,
+  nowMs: number = Date.now(),
+) {
   const createdMs = new Date(ticket.createdAt).getTime();
   const deadlineMs = new Date(ticket.slaDeadline).getTime();
   const totalMs = Math.max(deadlineMs - createdMs, 60_000);

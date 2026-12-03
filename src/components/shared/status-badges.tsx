@@ -6,8 +6,9 @@ import {
   STATUS_LABELS,
   getSlaBadgeVariant,
   getSlaMetrics,
+  type SlaTicketInput,
 } from "@/lib/sla";
-import type { Ticket, TicketPriority, TicketStatus } from "@/types/civitas";
+import type { TicketPriority, TicketStatus } from "@/types/civitas";
 import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 
 export function StatusBadge({ status }: { status: TicketStatus }) {
@@ -39,8 +40,14 @@ export function PriorityBadge({ priority }: { priority: TicketPriority }) {
   );
 }
 
-export function SlaBadge({ ticket }: { ticket: Ticket }) {
-  const sla = getSlaMetrics(ticket);
+export function SlaBadge({
+  ticket,
+  nowMs,
+}: {
+  ticket: SlaTicketInput;
+  nowMs?: number;
+}) {
+  const sla = getSlaMetrics(ticket, nowMs);
   const variant = getSlaBadgeVariant(sla.health);
   const Icon =
     sla.health === "OVERDUE" || sla.health === "COMPLETED_LATE"

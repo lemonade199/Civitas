@@ -24,6 +24,12 @@ import {
   getSupportFingerprint,
 } from "../src/lib/server/rate-limit.ts";
 import { isSameOriginRequest } from "../src/lib/server/origin.ts";
+import {
+  formatWibDateTime,
+  mapPublicTicketEvents,
+  sanitizeTrackingCodeParam,
+} from "../src/lib/public-tracking.ts";
+import { getSlaMetrics, type SlaTicketInput } from "../src/lib/sla.ts";
 import type { Agency, TriageRule } from "../src/types/database.ts";
 
 // 1. Zod reportFormSchema
@@ -465,6 +471,94 @@ assert.equal(
     }),
   ),
   false,
+);
+
+// 12. Public tracking helpers & SlaTicketInput (REM-16)
+assert.deepEqual(sanitizeTrackingCodeParam(" civ-2026-abc234 "), {
+  code: "CIV-2026-ABC234",
+  valid: true,
+});
+assert.deepEqual(sanitizeTrackingCodeParam("INVALID"), {
+  code: "INVALID",
+  valid: false,
+});
+assert.equal(sanitizeTrackingCodeParam("%E0%A4%A").valid, false);
+
+const mappedEvents = mapPublicTicketEvents([
+  {
+    id: "ev-1",
+    event_type: "TICKET_CREATED",
+    public_note: "Laporan baru dibuat",
+    created_at: "2026-12-03T01:00:00.000Z",
+    profiles: null,
+  },
+  {
+    id: "ev-2",
+    event_type: "NOTE_ADDED",
+    public_note: "   ",
+    created_at: "2026-12-03T02:00:00.000Z",
+    profiles: { role: "OFFICER" },
+  },
+  {
+    id: "ev-3",
+    event_type: "STATUS_CHANGED",
+    public_note: "Sedang ditangani di lapangan",
+    created_at: "2026-12-03T03:00:00.000Z",
+    profiles: { role: "OFFICER" },
+  },
+  {
+    id: "ev-4",
+    event_type: "SLA_CHANGED",
+    public_note: null,
+    created_at: "2026-12-03T04:00:00.000Z",
+    profiles: { role: "ADMIN" },
+  },
+]);
+assert.equal(mappedEvents.length, 3);
+assert.equal(mappedEvents[0].actorLabel, "Pelapor");
+assert.equal(mappedEvents[1].actorLabel, "Petugas Instansi");
+assert.equal(mappedEvents[2].actorLabel, "Administrator");
+assert.equal("internal_note" in mappedEvents[1], false);
+assert.equal("actor_id" in mappedEvents[1], false);
+
+const wibFormatted = formatWibDateTime("2026-12-03T01:00:00.000Z");
+assert.ok(wibFormatted && wibFormatted.includes("WIB"));
+assert.equal(formatWibDateTime("not-a-date"), null);
+
+const baseSlaTicket: SlaTicketInput = {
+  createdAt: "2026-12-03T00:00:00.000Z",
+  slaDeadline: "2026-12-03T04:00:00.000Z",
+  status: "IN_PROGRESS",
+  completedAt: null,
+  updatedAt: "2026-12-03T00:00:00.000Z",
+};
+assert.equal(
+  getSlaMetrics(baseSlaTicket, Date.parse("2026-12-03T01:00:00.000Z")).health,
+  "SAFE",
+);
+assert.equal(
+  getSlaMetrics(baseSlaTicket, Date.parse("2026-12-03T03:30:00.000Z")).health,
+  "WARNING",
+);
+assert.equal(
+  getSlaMetrics(baseSlaTicket, Date.parse("2026-12-03T05:00:00.000Z")).health,
+  "OVERDUE",
+);
+assert.equal(
+  getSlaMetrics({
+    ...baseSlaTicket,
+    status: "COMPLETED",
+    completedAt: "2026-12-03T03:00:00.000Z",
+  }).health,
+  "COMPLETED_ONTIME",
+);
+assert.equal(
+  getSlaMetrics({
+    ...baseSlaTicket,
+    status: "COMPLETED",
+    completedAt: "2026-12-03T05:00:00.000Z",
+  }).health,
+  "COMPLETED_LATE",
 );
 
 console.log("Sprint 2 checks passed");
