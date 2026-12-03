@@ -18,6 +18,10 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-primary-deep: var(--primary-deep);
+  --color-accent-strong: var(--accent-strong);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
@@ -48,6 +52,7 @@
   /* Navy primary for institutional trust */
   --primary: #0f2a4a;
   --primary-foreground: #f8fafc;
+  --primary-deep: #0a1d35;
 
   /* Subtle slate secondary */
   --secondary: #e2e8f0;
@@ -59,6 +64,10 @@
   /* Teal accent for transparency & positive states */
   --accent: #0d9488;
   --accent-foreground: #ffffff;
+  --accent-strong: #0f766e;
+
+  --info: #3b82f6;
+  --info-foreground: #ffffff;
 
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
