@@ -1,12 +1,20 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
+import { isSameOriginRequest } from "@/lib/server/origin";
 import { checkRateLimit, getRateLimitKey } from "@/lib/server/rate-limit";
 import { classifyReport, scoreSimilarTickets } from "@/lib/server/triage";
 import { similarQuerySchema } from "@/lib/validations/report";
 import type { Agency, Ticket, TriageRule } from "@/types/database";
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { error: "Permintaan lintas situs tidak diizinkan." },
+      { status: 403 },
+    );
+  }
+
   const rate = checkRateLimit(getRateLimitKey("triage-preview", request), 30);
   if (!rate.allowed) {
     return NextResponse.json(

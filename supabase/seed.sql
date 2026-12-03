@@ -47,7 +47,7 @@ FROM (
     ('drainase tersumbat', 'Jalan & Infrastruktur', 'DPU', 'HIGH', 82, 1440),
     ('sampah menumpuk', 'Lingkungan & Kebersihan', 'DLH', 'MEDIUM', 65, 4320),
     ('lampu jalan mati', 'Lalu Lintas & Penerangan', 'DISHUB', 'MEDIUM', 64, 4320),
-    ('trotoar', 'Ketertiban Umum', 'SATPOL', 'MEDIUM', 58, 4320),
+    ('pkl trotoar', 'Ketertiban Umum', 'SATPOL', 'MEDIUM', 58, 4320),
     ('bantuan darurat', 'Layanan Sosial', 'DINSOS', 'HIGH', 85, 1440)
 ) AS v(keyword, category, agency_code, priority, urgency_score, sla_minutes)
 JOIN public.agencies a ON a.code = v.agency_code

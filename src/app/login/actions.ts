@@ -25,7 +25,7 @@ export async function loginAction(
   if (!isSupabaseConfigured()) {
     return {
       error:
-        "Konfigurasi Supabase (.env.local) belum diisi. Lengkapi NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_ANON_KEY terlebih dahulu.",
+        "Layanan autentikasi belum dikonfigurasi. Hubungi administrator sistem.",
     };
   }
 

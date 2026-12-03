@@ -23,6 +23,7 @@ import {
   getRateLimitKey,
   getSupportFingerprint,
 } from "../src/lib/server/rate-limit.ts";
+import { isSameOriginRequest } from "../src/lib/server/origin.ts";
 import type { Agency, TriageRule } from "../src/types/database.ts";
 
 // 1. Zod reportFormSchema
@@ -359,5 +360,111 @@ const blocked = checkRateLimit("test:ip", 2, baseTs + 2000);
 assert.equal(blocked.allowed, false);
 assert.ok(blocked.retryAfterSeconds > 0);
 assert.equal(checkRateLimit("test:ip", 2, baseTs + 61_000).allowed, true);
+
+// 8. Word-boundary triage matching & localized priority label
+const boundaryRules: TriageRule[] = [
+  {
+    id: "r-bakar",
+    keyword: "bakar",
+    category: "Kebakaran",
+    agency_id: "ag-dishub",
+    priority: "HIGH",
+    urgency_score: 85,
+    sla_minutes: 120,
+    is_active: true,
+    created_at: "2026-01-01T00:00:00Z",
+  },
+];
+const noSubwordMatch = classifyReport({
+  title: "Pembakaran sampah di halaman",
+  description: "Ada aktivitas pembakaran sampah pagi ini.",
+  category: "Lingkungan & Kebersihan",
+  rules: boundaryRules,
+  agencies,
+});
+assert.deepEqual(noSubwordMatch.matchedKeywords, []);
+
+assert.ok(matched.reason.includes("Darurat"));
+assert.equal(matched.reason.includes("EMERGENCY"), false);
+
+// 9. Duplicate false-positive prevention (same location + same category without text overlap)
+const noFalsePositive = scoreSimilarTickets(
+  {
+    title: "Saluran air tersumbat lumpur",
+    description: "Got mampet setelah hujan deras semalam.",
+    category: "Jalan & Infrastruktur",
+    location: "Pandanaran",
+  },
+  [
+    {
+      id: "t-fp",
+      tracking_code: "CIV-2026-FP0001",
+      title: "Tiang listrik miring berbahaya",
+      description: "Tiang miring di pinggir jalan.",
+      category: "Jalan & Infrastruktur",
+      location_text: "Jl. Pandanaran",
+      status: "NEW",
+      priority: "HIGH",
+      support_count: 1,
+      created_at: "2026-12-03T00:00:00Z",
+    },
+  ],
+);
+assert.equal(noFalsePositive.length, 0);
+
+// 10. WIB year in tracking code (2026-12-31T17:30:00Z === 2027-01-01T00:30:00+07:00)
+const wibNewYearCode = generateTrackingCode(new Date("2026-12-31T17:30:00.000Z"));
+assert.ok(wibNewYearCode.startsWith("CIV-2027-"));
+
+// 11. Same-origin request guard
+assert.equal(
+  isSameOriginRequest(
+    new Request("http://localhost:3000/api/reports", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "sec-fetch-site": "same-origin",
+      },
+    }),
+  ),
+  true,
+);
+assert.equal(
+  isSameOriginRequest(
+    new Request("http://localhost:3000/api/reports", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "https://evil.example",
+      },
+    }),
+  ),
+  false,
+);
+assert.equal(
+  isSameOriginRequest(
+    new Request("http://localhost:3000/api/reports", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "null",
+      },
+    }),
+  ),
+  false,
+);
+assert.equal(
+  isSameOriginRequest(
+    new Request("http://localhost:3000/api/reports", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        "sec-fetch-site": "cross-site",
+      },
+    }),
+  ),
+  false,
+);
 
 console.log("Sprint 2 checks passed");

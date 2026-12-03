@@ -66,6 +66,13 @@ const CATEGORY_DEFAULT_MAP: Record<
   },
 };
 
+const PRIORITY_LABELS: Record<TicketPriority, string> = {
+  LOW: "Rendah",
+  MEDIUM: "Sedang",
+  HIGH: "Tinggi",
+  EMERGENCY: "Darurat",
+};
+
 const STOPWORDS = new Set([
   "yang",
   "dengan",
@@ -77,14 +84,15 @@ const STOPWORDS = new Set([
   "akan",
   "atau",
   "kami",
-  "warga",
-  "jalan",
-  "kota",
   "mohon",
   "segera",
   "tolong",
   "karena",
   "agar",
+  "ada",
+  "dan",
+  "ini",
+  "itu",
 ]);
 
 function tokenize(text: string): string[] {
@@ -92,7 +100,14 @@ function tokenize(text: string): string[] {
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
-    .filter((w) => w.length >= 4 && !STOPWORDS.has(w));
+    .filter((w) => w.length >= 3 && !STOPWORDS.has(w));
+}
+
+function matchesKeyword(haystack: string, keyword: string): boolean {
+  const normalized = keyword.trim().toLowerCase();
+  if (!normalized) return false;
+  const escaped = normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`).test(haystack);
 }
 
 export function classifyReport(input: {
@@ -118,7 +133,7 @@ export function classifyReport(input: {
       (r) =>
         r.is_active &&
         agencyById.has(r.agency_id) &&
-        haystack.includes(r.keyword.toLowerCase()),
+        matchesKeyword(haystack, r.keyword),
     )
     .sort((a, b) => {
       if (b.urgency_score !== a.urgency_score) {
@@ -143,7 +158,7 @@ export function classifyReport(input: {
       urgencyScore: best.urgency_score,
       slaMinutes: best.sla_minutes,
       matchedKeywords,
-      reason: `Terdeteksi kata kunci "${matchedKeywords.join('", "')}" yang mengarah ke kategori ${best.category} (${agency.name}) dengan prioritas ${best.priority}.`,
+      reason: `Terdeteksi kata kunci "${matchedKeywords.join('", "')}" yang mengarah ke kategori ${best.category} (${agency.name}) dengan prioritas ${PRIORITY_LABELS[best.priority]}.`,
     };
   }
 
@@ -217,16 +232,20 @@ export function scoreSimilarTickets(
       );
       const targetLocationTokens = new Set(tokenize(t.location_text));
 
-      let score = 0;
+      let textOverlap = 0;
       for (const token of queryTokens) {
-        if (targetTextTokens.has(token)) score += 1;
+        if (targetTextTokens.has(token)) textOverlap += 1;
       }
+      let locationOverlap = 0;
       for (const loc of locationTokens) {
-        if (targetLocationTokens.has(loc)) score += 1;
+        if (targetLocationTokens.has(loc)) locationOverlap += 1;
       }
-      if (input.category && t.category === input.category) {
-        score += 1;
-      }
+
+      const qualifies =
+        textOverlap >= 2 || (textOverlap >= 1 && locationOverlap >= 1);
+      const categoryBonus =
+        qualifies && input.category && t.category === input.category ? 1 : 0;
+      const score = qualifies ? textOverlap + locationOverlap + categoryBonus : 0;
 
       return { ticket: t, score };
     })
@@ -254,7 +273,10 @@ export function generateTrackingCode(now: Date = new Date()): string {
   for (let i = 0; i < 6; i += 1) {
     suffix += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
   }
-  return `CIV-${now.getUTCFullYear()}-${suffix}`;
+  const wibYear = new Date(
+    now.getTime() + 7 * 60 * 60 * 1000,
+  ).getUTCFullYear();
+  return `CIV-${wibYear}-${suffix}`;
 }
 
 export function computeSlaDeadline(

@@ -60,9 +60,8 @@ export function LoginForm({
             <div className="flex items-start gap-2 rounded-md border border-sla-warning/40 bg-sla-warning/10 p-3 text-xs text-foreground">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-sla-warning" />
               <span>
-                Environment <code>.env.local</code> belum diatur. Salin{" "}
-                <code>.env.example</code> dan isi kredensial Supabase untuk
-                mengaktifkan autentikasi.
+                Layanan autentikasi belum aktif di lingkungan ini. Hubungi
+                administrator untuk mengaktifkan login petugas.
               </span>
             </div>
           )}

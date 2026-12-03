@@ -22,6 +22,10 @@ export async function updateSession(request: NextRequest) {
   const configured = isSupabaseConfigured();
   const pathname = request.nextUrl.pathname;
 
+  if (pathname === "/api/reports" || pathname.startsWith("/api/reports/")) {
+    return supabaseResponse;
+  }
+
   if (!configured) {
     const decision = evaluateRouteAccess(pathname, null, false);
     if (!decision.allow) {

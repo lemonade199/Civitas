@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
+import { isSameOriginRequest } from "@/lib/server/origin";
 import {
   checkRateLimit,
   getRateLimitKey,
@@ -12,6 +13,13 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ code: string }> },
 ) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { error: "Permintaan lintas situs tidak diizinkan." },
+      { status: 403 },
+    );
+  }
+
   if (!isSupabaseAdminConfigured()) {
     return NextResponse.json(
       { error: "Layanan dukungan sedang tidak tersedia." },

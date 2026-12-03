@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { GENESIS_HASH, computeAuditHash } from "@/lib/server/audit";
+import { isSameOriginRequest } from "@/lib/server/origin";
 import { checkRateLimit, getRateLimitKey } from "@/lib/server/rate-limit";
 import {
   classifyReport,
@@ -64,6 +65,13 @@ async function getRuntimeSettings(admin: ReturnType<typeof createAdminClient>) {
 }
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { error: "Permintaan lintas situs tidak diizinkan." },
+      { status: 403 },
+    );
+  }
+
   if (!isSupabaseAdminConfigured()) {
     return NextResponse.json(
       { error: "Layanan pelaporan sedang tidak tersedia." },
