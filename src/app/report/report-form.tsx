@@ -1,23 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { addMyReport } from "@/lib/my-reports";
-import { PRIORITY_LABELS, formatSlaMinutesLabel } from "@/lib/sla";
-import type {
-  ServerTriageResult,
-  SimilarTicketSummary,
-} from "@/lib/server/triage";
+import { formatSlaMinutesLabel } from "@/lib/sla";
+import { PriorityBadge } from "@/components/shared/status-badges";
 import {
   MAX_EVIDENCE_FILES,
+  MAX_EVIDENCE_TOTAL_BYTES,
   REPORT_CATEGORIES,
   reportFormSchema,
   validateEvidenceFile,
   type ReportFormValues,
 } from "@/lib/validations/report";
+import type { TicketPriority, TicketStatus } from "@/types/database";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -51,14 +50,36 @@ import {
 } from "lucide-react";
 
 interface PreviewItem {
+  id: string;
   file: File;
   objectUrl: string | null;
+}
+
+export interface PublicTriagePreview {
+  category: string;
+  agencyName: string;
+  priority: TicketPriority;
+  urgencyScore: number;
+  slaMinutes: number;
+  matchedKeywords: string[];
+  reason: string;
+}
+
+export interface PublicSimilarTicket {
+  trackingCode: string;
+  title: string;
+  category: string;
+  locationText: string;
+  status: TicketStatus;
+  priority: TicketPriority;
+  supportCount: number;
+  createdAt: string;
 }
 
 export interface SubmittedReportSummary {
   trackingCode: string;
   category: string;
-  priority: "LOW" | "MEDIUM" | "HIGH" | "EMERGENCY";
+  priority: TicketPriority;
   agencyName: string;
   slaDurationMinutes: number;
   slaDeadline: string;
@@ -77,6 +98,7 @@ export function ReportForm({
     control,
     handleSubmit,
     setValue,
+    clearErrors,
     setError: setFieldError,
     formState: { errors },
   } = useForm<ReportFormValues>({
@@ -103,43 +125,52 @@ export function ReportForm({
   const watchedReporterName = useWatch({ control, name: "reporterName" });
 
   const [evidenceItems, setEvidenceItems] = useState<PreviewItem[]>([]);
+  const evidenceRef = useRef<PreviewItem[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [triagePreview, setTriagePreview] = useState<ServerTriageResult | null>(
-    null,
-  );
-  const [similarTickets, setSimilarTickets] = useState<SimilarTicketSummary[]>(
+  const [triagePreview, setTriagePreview] =
+    useState<PublicTriagePreview | null>(null);
+  const [similarTickets, setSimilarTickets] = useState<PublicSimilarTicket[]>(
     [],
   );
   const [supportedCodes, setSupportedCodes] = useState<string[]>([]);
   const [supportingCode, setSupportingCode] = useState<string | null>(null);
+  const [supportError, setSupportError] = useState<string | null>(null);
 
   const [pendingValues, setPendingValues] = useState<ReportFormValues | null>(
     null,
   );
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // Clean up object URLs on unmount
+  useEffect(() => {
+    evidenceRef.current = evidenceItems;
+  }, [evidenceItems]);
+
+  // Revoke all created blob URLs on unmount
   useEffect(() => {
     return () => {
-      evidenceItems.forEach((item) => {
+      evidenceRef.current.forEach((item) => {
         if (item.objectUrl) URL.revokeObjectURL(item.objectUrl);
       });
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Debounced server triage & duplicate suggestion preview
   const hasPreviewQuery = Boolean(
     watchedTitle.trim() || watchedDescription.trim(),
   );
 
   useEffect(() => {
-    if (!hasPreviewQuery) {
+    if (!supabaseConfigured || !hasPreviewQuery) {
       return;
     }
 
     const controller = new AbortController();
+    const composedPreviewLocation = [watchedLocation, watchedKelurahan]
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join(" ");
+
     const timer = setTimeout(async () => {
       try {
         const res = await fetch("/api/reports/triage-preview", {
@@ -149,14 +180,14 @@ export function ReportForm({
             title: watchedTitle,
             description: watchedDescription,
             category: watchedCategory,
-            location: watchedLocation,
+            location: composedPreviewLocation,
           }),
           signal: controller.signal,
         });
         if (!res.ok) return;
         const json = (await res.json()) as {
-          triage: ServerTriageResult | null;
-          similar: SimilarTicketSummary[];
+          triage: PublicTriagePreview | null;
+          similar: PublicSimilarTicket[];
         };
         setTriagePreview(json.triage ?? null);
         setSimilarTickets(json.similar ?? []);
@@ -169,10 +200,20 @@ export function ReportForm({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [hasPreviewQuery, watchedTitle, watchedDescription, watchedCategory, watchedLocation]);
+  }, [
+    supabaseConfigured,
+    hasPreviewQuery,
+    watchedTitle,
+    watchedDescription,
+    watchedCategory,
+    watchedLocation,
+    watchedKelurahan,
+  ]);
 
-  const activeTriagePreview = hasPreviewQuery ? triagePreview : null;
-  const activeSimilarTickets = hasPreviewQuery ? similarTickets : [];
+  const activeTriagePreview =
+    supabaseConfigured && hasPreviewQuery ? triagePreview : null;
+  const activeSimilarTickets =
+    supabaseConfigured && hasPreviewQuery ? similarTickets : [];
 
   const handleFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFileError(null);
@@ -181,13 +222,20 @@ export function ReportForm({
     if (picked.length === 0) return;
 
     const remainingSlots = MAX_EVIDENCE_FILES - evidenceItems.length;
-    if (remainingSlots <= 0) {
-      setFileError(`Maksimal ${MAX_EVIDENCE_FILES} file bukti.`);
+    if (remainingSlots <= 0 || picked.length > remainingSlots) {
+      setFileError(
+        `Maksimal ${MAX_EVIDENCE_FILES} file bukti (sisa slot: ${Math.max(0, remainingSlots)}).`,
+      );
       return;
     }
 
-    const added: PreviewItem[] = [];
-    for (const file of picked.slice(0, remainingSlots)) {
+    let runningTotalBytes = evidenceItems.reduce(
+      (sum, item) => sum + item.file.size,
+      0,
+    );
+
+    // Validate all files and combined size BEFORE allocating any object URLs
+    for (const file of picked) {
       const err = validateEvidenceFile({
         name: file.name,
         type: file.type,
@@ -197,39 +245,62 @@ export function ReportForm({
         setFileError(err);
         return;
       }
-      added.push({
-        file,
-        objectUrl: file.type.startsWith("image/")
-          ? URL.createObjectURL(file)
-          : null,
-      });
+      runningTotalBytes += file.size;
+      if (runningTotalBytes > MAX_EVIDENCE_TOTAL_BYTES) {
+        setFileError("Total ukuran seluruh lampiran maksimal 4 MB.");
+        return;
+      }
     }
+
+    const added: PreviewItem[] = picked.map((file) => ({
+      id:
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `${file.name}-${Date.now()}-${Math.random()}`,
+      file,
+      objectUrl: file.type.startsWith("image/")
+        ? URL.createObjectURL(file)
+        : null,
+    }));
 
     setEvidenceItems((prev) => [...prev, ...added]);
   };
 
-  const removeFile = (index: number) => {
-    setEvidenceItems((prev) => {
-      const target = prev[index];
-      if (target?.objectUrl) URL.revokeObjectURL(target.objectUrl);
-      return prev.filter((_, i) => i !== index);
-    });
+  const removeFile = (id: string) => {
+    const target = evidenceItems.find((item) => item.id === id);
+    if (target?.objectUrl) {
+      URL.revokeObjectURL(target.objectUrl);
+    }
+    setEvidenceItems((prev) => prev.filter((item) => item.id !== id));
     setFileError(null);
+  };
+
+  const handleToggleAnonymous = () => {
+    const next = !watchedIsAnonymous;
+    setValue("isAnonymous", next, { shouldValidate: false });
+    if (next) {
+      setValue("reporterName", "", { shouldValidate: false });
+      setValue("reporterContact", "", { shouldValidate: false });
+      clearErrors(["reporterName", "reporterContact"]);
+    }
   };
 
   const handleSupportSimilar = async (trackingCode: string) => {
     if (supportedCodes.includes(trackingCode) || supportingCode) return;
     setSupportingCode(trackingCode);
+    setSupportError(null);
     try {
       const res = await fetch(
         `/api/reports/${encodeURIComponent(trackingCode)}/support`,
         { method: "POST" },
       );
-      const json = (await res.json()) as {
+      const json = (await res.json().catch(() => null)) as {
         supportCount?: number;
         alreadySupported?: boolean;
-      };
-      if (res.ok && typeof json.supportCount === "number") {
+        error?: string;
+      } | null;
+
+      if (res.ok && typeof json?.supportCount === "number") {
         setSupportedCodes((prev) => [...prev, trackingCode]);
         setSimilarTickets((prev) =>
           prev.map((item) =>
@@ -238,9 +309,13 @@ export function ReportForm({
               : item,
           ),
         );
-      } else if (res.status === 409 || json.alreadySupported) {
+      } else if (res.status === 409 || json?.alreadySupported) {
         setSupportedCodes((prev) => [...prev, trackingCode]);
+      } else {
+        setSupportError(json?.error ?? "Gagal mencatat dukungan.");
       }
+    } catch {
+      setSupportError("Gagal terhubung ke server saat mencatat dukungan.");
     } finally {
       setSupportingCode(null);
     }
@@ -252,7 +327,8 @@ export function ReportForm({
   };
 
   const handleConfirmSubmit = async () => {
-    if (!pendingValues) return;
+    if (!pendingValues || submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
 
@@ -265,33 +341,59 @@ export function ReportForm({
       body.set("kelurahan", pendingValues.kelurahan);
       body.set("rtRw", pendingValues.rtRw);
       body.set("isAnonymous", String(pendingValues.isAnonymous));
-      body.set("reporterName", pendingValues.reporterName);
-      body.set("reporterContact", pendingValues.reporterContact);
+      body.set(
+        "reporterName",
+        pendingValues.isAnonymous ? "" : pendingValues.reporterName,
+      );
+      body.set(
+        "reporterContact",
+        pendingValues.isAnonymous ? "" : pendingValues.reporterContact,
+      );
       for (const item of evidenceItems) {
         body.append("files", item.file);
       }
 
       const res = await fetch("/api/reports", { method: "POST", body });
-      const json = (await res.json()) as Partial<SubmittedReportSummary> & {
-        error?: string;
-        fieldErrors?: Record<string, string>;
-      };
+      const json = (await res.json().catch(() => null)) as
+        | (Partial<SubmittedReportSummary> & {
+            error?: string;
+            fieldErrors?: Record<string, string>;
+          })
+        | null;
 
-      if (!res.ok || !json.trackingCode) {
-        if (json.fieldErrors) {
+      if (!res.ok || !json?.trackingCode) {
+        if (json?.fieldErrors) {
           for (const [k, msg] of Object.entries(json.fieldErrors)) {
-            setFieldError(k as keyof ReportFormValues, { message: msg });
+            if (
+              k === "title" ||
+              k === "description" ||
+              k === "category" ||
+              k === "location" ||
+              k === "kelurahan" ||
+              k === "rtRw" ||
+              k === "reporterName" ||
+              k === "reporterContact"
+            ) {
+              setFieldError(k, { message: msg });
+            }
           }
         }
         setSubmitError(
-          json.error ?? "Gagal mengirim laporan. Periksa kembali isian Anda.",
+          res.status === 413
+            ? "Ukuran total lampiran terlalu besar untuk dikirim."
+            : (json?.error ??
+                "Gagal mengirim laporan. Periksa kembali isian Anda."),
         );
         setPendingValues(null);
         setSubmitting(false);
+        submittingRef.current = false;
         return;
       }
 
-      addMyReport(json.trackingCode);
+      if (!pendingValues.isAnonymous) {
+        addMyReport(json.trackingCode);
+      }
+
       try {
         window.sessionStorage.setItem(
           `civitas-report-summary:${json.trackingCode}`,
@@ -301,13 +403,12 @@ export function ReportForm({
         // ignore storage restrictions
       }
 
-      setSubmitting(false);
-      setPendingValues(null);
       router.push(
         `/report/success?code=${encodeURIComponent(json.trackingCode)}`,
       );
     } catch {
       setSubmitting(false);
+      submittingRef.current = false;
       setPendingValues(null);
       setSubmitError("Terjadi gangguan koneksi saat mengirim laporan.");
     }
@@ -327,12 +428,12 @@ export function ReportForm({
       </div>
 
       {!supabaseConfigured && (
-        <div className="mb-6 flex items-start gap-2.5 rounded-lg border border-sla-warning/40 bg-sla-warning/10 p-3.5 text-xs text-foreground">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-sla-warning" />
+        <div className="mb-6 flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-sla-warning">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            Database Supabase belum dikonfigurasi di <code>.env.local</code>.
-            Validasi form dan upload preview berjalan normal, tetapi pengiriman
-            laporan ke server membutuhkan kredensial Supabase aktif.
+            Database layanan pelaporan belum dikonfigurasi. Validasi form dan
+            upload preview berjalan, tetapi pengiriman laporan membutuhkan
+            konfigurasi backend aktif.
           </span>
         </div>
       )}
@@ -371,11 +472,19 @@ export function ReportForm({
                 </label>
                 <Input
                   id="report-title"
+                  aria-required="true"
+                  aria-invalid={Boolean(errors.title)}
+                  aria-describedby={
+                    errors.title ? "report-title-error" : undefined
+                  }
                   placeholder="Contoh: Kabel putus menjuntai di Jl. Pemuda"
                   {...register("title")}
                 />
                 {errors.title && (
-                  <p className="mt-1 text-xs text-destructive">
+                  <p
+                    id="report-title-error"
+                    className="mt-1 text-xs text-destructive"
+                  >
                     {errors.title.message}
                   </p>
                 )}
@@ -391,12 +500,20 @@ export function ReportForm({
                 <textarea
                   id="report-description"
                   rows={4}
+                  aria-required="true"
+                  aria-invalid={Boolean(errors.description)}
+                  aria-describedby={
+                    errors.description ? "report-description-error" : undefined
+                  }
                   placeholder="Jelaskan kondisi di lapangan, dampak bagi warga, dan patokan lokasi..."
-                  className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                   {...register("description")}
                 />
                 {errors.description && (
-                  <p className="mt-1 text-xs text-destructive">
+                  <p
+                    id="report-description-error"
+                    className="mt-1 text-xs text-destructive"
+                  >
                     {errors.description.message}
                   </p>
                 )}
@@ -412,7 +529,12 @@ export function ReportForm({
                   </label>
                   <select
                     id="report-category"
-                    className="h-10 w-full rounded-md border border-input bg-card px-3 text-sm"
+                    aria-required="true"
+                    aria-invalid={Boolean(errors.category)}
+                    aria-describedby={
+                      errors.category ? "report-category-error" : undefined
+                    }
+                    className="h-10 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     {...register("category")}
                   >
                     {REPORT_CATEGORIES.map((c) => (
@@ -421,6 +543,14 @@ export function ReportForm({
                       </option>
                     ))}
                   </select>
+                  {errors.category && (
+                    <p
+                      id="report-category-error"
+                      className="mt-1 text-xs text-destructive"
+                    >
+                      {errors.category.message}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -433,11 +563,19 @@ export function ReportForm({
                   </label>
                   <Input
                     id="report-location"
+                    aria-required="true"
+                    aria-invalid={Boolean(errors.location)}
+                    aria-describedby={
+                      errors.location ? "report-location-error" : undefined
+                    }
                     placeholder="Contoh: Jl. Pandanaran No. 18"
                     {...register("location")}
                   />
                   {errors.location && (
-                    <p className="mt-1 text-xs text-destructive">
+                    <p
+                      id="report-location-error"
+                      className="mt-1 text-xs text-destructive"
+                    >
                       {errors.location.message}
                     </p>
                   )}
@@ -454,11 +592,19 @@ export function ReportForm({
                   </label>
                   <Input
                     id="report-kelurahan"
+                    aria-required="true"
+                    aria-invalid={Boolean(errors.kelurahan)}
+                    aria-describedby={
+                      errors.kelurahan ? "report-kelurahan-error" : undefined
+                    }
                     placeholder="Contoh: Mugassari"
                     {...register("kelurahan")}
                   />
                   {errors.kelurahan && (
-                    <p className="mt-1 text-xs text-destructive">
+                    <p
+                      id="report-kelurahan-error"
+                      className="mt-1 text-xs text-destructive"
+                    >
                       {errors.kelurahan.message}
                     </p>
                   )}
@@ -473,16 +619,28 @@ export function ReportForm({
                   </label>
                   <Input
                     id="report-rtrw"
+                    aria-invalid={Boolean(errors.rtRw)}
+                    aria-describedby={
+                      errors.rtRw ? "report-rtrw-error" : undefined
+                    }
                     placeholder="Contoh: 03/01"
                     {...register("rtRw")}
                   />
+                  {errors.rtRw && (
+                    <p
+                      id="report-rtrw-error"
+                      className="mt-1 text-xs text-destructive"
+                    >
+                      {errors.rtRw.message}
+                    </p>
+                  )}
                 </div>
               </div>
             </CardContent>
           </Card>
 
           {activeSimilarTickets.length > 0 && (
-            <Card className="border-sla-warning/40 bg-sla-warning/5">
+            <Card className="border-amber-300 bg-amber-50/70">
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center gap-2 text-sm text-sla-warning">
                   <Info className="h-4 w-4" />
@@ -494,16 +652,23 @@ export function ReportForm({
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
+                {supportError && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {supportError}
+                  </p>
+                )}
                 {activeSimilarTickets.map((st) => {
                   const supported = supportedCodes.includes(st.trackingCode);
                   return (
                     <div
-                      key={st.id}
+                      key={st.trackingCode}
                       className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-card p-3 text-xs"
                     >
                       <div>
                         <Link
-                          href={`/track/${st.trackingCode}`}
+                          href={`/track/${encodeURIComponent(st.trackingCode)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="font-mono font-semibold text-primary hover:underline"
                         >
                           {st.trackingCode}
@@ -519,7 +684,7 @@ export function ReportForm({
                         type="button"
                         size="sm"
                         variant={supported ? "secondary" : "outline"}
-                        disabled={supported || supportingCode === st.trackingCode}
+                        disabled={supported || supportingCode !== null}
                         onClick={() => handleSupportSimilar(st.trackingCode)}
                       >
                         <ThumbsUp className="h-3.5 w-3.5" />
@@ -536,11 +701,11 @@ export function ReportForm({
             <CardHeader>
               <CardTitle>Foto atau Bukti Pendukung (Opsional)</CardTitle>
               <CardDescription>
-                Maksimal 3 file (JPG, PNG, WebP, atau PDF, maks 5 MB per file).
+                Maksimal 3 file (JPG, PNG, WebP, atau PDF, total maks 4 MB).
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-primary/40 bg-muted/40 px-4 py-2.5 text-sm font-medium text-primary hover:bg-muted">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-primary/40 bg-muted/40 px-4 py-2.5 text-sm font-medium text-primary hover:bg-muted focus-within:outline-none focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
                 <Upload className="h-4 w-4" />
                 Pilih File Bukti ({evidenceItems.length}/{MAX_EVIDENCE_FILES})
                 <input
@@ -548,19 +713,21 @@ export function ReportForm({
                   accept="image/jpeg,image/png,image/webp,application/pdf"
                   multiple
                   onChange={handleFilePick}
-                  className="hidden"
+                  className="sr-only"
                 />
               </label>
 
               {fileError && (
-                <p className="text-xs text-destructive">{fileError}</p>
+                <p role="alert" className="text-xs text-destructive">
+                  {fileError}
+                </p>
               )}
 
               {evidenceItems.length > 0 && (
                 <div className="grid gap-3 sm:grid-cols-2">
-                  {evidenceItems.map((item, idx) => (
+                  {evidenceItems.map((item) => (
                     <div
-                      key={`${item.file.name}-${idx}`}
+                      key={item.id}
                       className="flex items-center justify-between gap-2 rounded-md border bg-muted/30 p-2.5 text-xs"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -587,7 +754,7 @@ export function ReportForm({
                       </div>
                       <button
                         type="button"
-                        onClick={() => removeFile(idx)}
+                        onClick={() => removeFile(item.id)}
                         className="rounded p-1 text-destructive hover:bg-destructive/10 cursor-pointer"
                         aria-label={`Hapus ${item.file.name}`}
                       >
@@ -612,8 +779,9 @@ export function ReportForm({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setValue("isAnonymous", !watchedIsAnonymous)}
-                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                  aria-pressed={watchedIsAnonymous}
+                  onClick={handleToggleAnonymous}
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
                     watchedIsAnonymous
                       ? "border-primary bg-primary text-primary-foreground"
                       : "bg-card text-foreground"
@@ -637,9 +805,21 @@ export function ReportForm({
                   </label>
                   <Input
                     id="report-name"
+                    aria-invalid={Boolean(errors.reporterName)}
+                    aria-describedby={
+                      errors.reporterName ? "report-name-error" : undefined
+                    }
                     placeholder="Opsional"
                     {...register("reporterName")}
                   />
+                  {errors.reporterName && (
+                    <p
+                      id="report-name-error"
+                      className="mt-1 text-xs text-destructive"
+                    >
+                      {errors.reporterName.message}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label
@@ -650,16 +830,34 @@ export function ReportForm({
                   </label>
                   <Input
                     id="report-contact"
+                    aria-invalid={Boolean(errors.reporterContact)}
+                    aria-describedby={
+                      errors.reporterContact
+                        ? "report-contact-error"
+                        : undefined
+                    }
                     placeholder="Opsional (tidak dipublikasikan)"
                     {...register("reporterContact")}
                   />
+                  {errors.reporterContact && (
+                    <p
+                      id="report-contact-error"
+                      className="mt-1 text-xs text-destructive"
+                    >
+                      {errors.reporterContact.message}
+                    </p>
+                  )}
                 </div>
               </CardContent>
             )}
           </Card>
 
           <div className="flex items-center justify-end">
-            <Button type="submit" size="lg">
+            <Button
+              type="submit"
+              size="lg"
+              disabled={submitting || Boolean(pendingValues)}
+            >
               Kirim Laporan
             </Button>
           </div>
@@ -676,12 +874,12 @@ export function ReportForm({
                 Klasifikasi otomatis dari aturan database saat Anda mengetik.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3 text-sm">
+            <CardContent className="space-y-3 text-sm" aria-live="polite">
               {!activeTriagePreview ? (
                 <p className="text-xs text-muted-foreground">
                   {supabaseConfigured
                     ? "Mulai ketik judul atau deskripsi laporan untuk melihat pratinjau kategori, instansi tujuan, dan estimasi SLA."
-                    : "Pratinjau otomatis aktif setelah kredensial Supabase dikonfigurasi di .env.local."}
+                    : "Pratinjau otomatis aktif setelah konfigurasi backend tersedia."}
                 </p>
               ) : (
                 <>
@@ -701,9 +899,7 @@ export function ReportForm({
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-muted-foreground">Prioritas</span>
-                    <Badge variant="warning">
-                      {PRIORITY_LABELS[activeTriagePreview.priority]}
-                    </Badge>
+                    <PriorityBadge priority={activeTriagePreview.priority} />
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Estimasi SLA</span>
@@ -772,20 +968,22 @@ export function ReportForm({
           </DialogHeader>
           <div className="space-y-2 rounded-md border bg-muted/40 p-3 text-xs">
             <p>
-              <strong>Judul:</strong> {watchedTitle}
+              <strong>Judul:</strong> {pendingValues?.title ?? watchedTitle}
             </p>
             <p>
-              <strong>Lokasi:</strong> {watchedLocation}, Kel.{" "}
-              {watchedKelurahan}
+              <strong>Lokasi:</strong>{" "}
+              {pendingValues?.location ?? watchedLocation}, Kel.{" "}
+              {pendingValues?.kelurahan ?? watchedKelurahan}
             </p>
             <p>
               <strong>Lampiran:</strong> {evidenceItems.length} file
             </p>
             <p>
               <strong>Mode Privasi:</strong>{" "}
-              {watchedIsAnonymous
+              {(pendingValues?.isAnonymous ?? watchedIsAnonymous)
                 ? "Anonim"
-                : watchedReporterName || "Tanpa Nama"}
+                : (pendingValues?.reporterName ?? watchedReporterName) ||
+                  "Tanpa Nama"}
             </p>
           </div>
           <DialogFooter>

@@ -61,25 +61,25 @@
   --muted: #f1f5f9;
   --muted-foreground: #475569;
 
-  /* Teal accent for transparency & positive states */
-  --accent: #0d9488;
+  /* Teal accent for transparency & positive states (WCAG AA >= 4.5:1 with white text) */
+  --accent: #0f766e;
   --accent-foreground: #ffffff;
-  --accent-strong: #0f766e;
+  --accent-strong: #115e59;
 
-  --info: #3b82f6;
+  --info: #1d4ed8;
   --info-foreground: #ffffff;
 
-  --destructive: #dc2626;
+  --destructive: #b91c1c;
   --destructive-foreground: #ffffff;
 
   --border: #cbd5e1;
   --input: #cbd5e1;
   --ring: #0f2a4a;
 
-  /* SLA status tokens */
-  --sla-safe: #16a34a;
-  --sla-warning: #d97706;
-  --sla-overdue: #dc2626;
+  /* SLA status tokens (WCAG AA compliant on tinted surfaces) */
+  --sla-safe: #166534;
+  --sla-warning: #92400e;
+  --sla-overdue: #b91c1c;
 }
 
 @layer base {

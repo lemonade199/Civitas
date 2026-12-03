@@ -2,7 +2,8 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { PRIORITY_LABELS, formatSlaMinutesLabel } from "@/lib/sla";
+import { formatSlaMinutesLabel } from "@/lib/sla";
+import { PriorityBadge } from "@/components/shared/status-badges";
 import type { SubmittedReportSummary } from "../report-form";
 import { Button } from "@/components/ui/button";
 import {
@@ -157,9 +158,7 @@ export function SuccessView({ code, serverSummary }: SuccessViewProps) {
               <div>
                 <span className="text-xs text-muted-foreground">Prioritas</span>
                 <div className="mt-0.5">
-                  <Badge variant="warning">
-                    {PRIORITY_LABELS[summary.priority]}
-                  </Badge>
+                  <PriorityBadge priority={summary.priority} />
                 </div>
               </div>
               <div>

@@ -14,9 +14,9 @@ const badgeVariants = cva(
         destructive:
           "border-transparent bg-destructive text-destructive-foreground",
         outline: "text-foreground",
-        safe: "border-transparent bg-sla-safe/15 text-sla-safe",
-        warning: "border-transparent bg-sla-warning/15 text-sla-warning",
-        overdue: "border-transparent bg-sla-overdue/15 text-sla-overdue",
+        safe: "border-emerald-200 bg-emerald-50 text-sla-safe",
+        warning: "border-amber-200 bg-amber-50 text-sla-warning",
+        overdue: "border-red-200 bg-red-50 text-sla-overdue",
       },
     },
     defaultVariants: {

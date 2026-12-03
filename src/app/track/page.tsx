@@ -1,9 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCivitas } from "@/context/civitas-context";
+import {
+  MY_REPORTS_EVENT,
+  clearMyReports,
+  getMyReports,
+} from "@/lib/my-reports";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -16,12 +21,27 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { AlertCircle, Clock, Loader2, Search } from "lucide-react";
 
+const subscribeMyReports = (onStoreChange: () => void) => {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener(MY_REPORTS_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener(MY_REPORTS_EVENT, onStoreChange);
+  };
+};
+
 export default function TrackSearchPage() {
   const router = useRouter();
   const { tickets, recentSearches, addRecentSearch } = useCivitas();
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [notFoundError, setNotFoundError] = useState<string | null>(null);
+  const storedMyReports = useSyncExternalStore(
+    subscribeMyReports,
+    () => getMyReports().join(","),
+    () => "",
+  );
+  const myReports = storedMyReports ? storedMyReports.split(",") : [];
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,6 +113,34 @@ export default function TrackSearchPage() {
             <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{notFoundError}</span>
+            </div>
+          )}
+
+          {myReports.length > 0 && (
+            <div className="rounded-md border bg-muted/30 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-primary">
+                  Laporan yang Pernah Saya Kirim (Perangkat Ini)
+                </p>
+                <button
+                  type="button"
+                  onClick={clearMyReports}
+                  className="text-xs font-medium text-muted-foreground hover:text-destructive underline cursor-pointer"
+                >
+                  Hapus Riwayat
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {myReports.map((rc) => (
+                  <Link
+                    key={rc}
+                    href={`/track/${encodeURIComponent(rc)}`}
+                    className="rounded-md border bg-card px-2.5 py-1 font-mono text-xs font-semibold text-primary hover:bg-primary/10"
+                  >
+                    {rc}
+                  </Link>
+                ))}
+              </div>
             </div>
           )}
 
