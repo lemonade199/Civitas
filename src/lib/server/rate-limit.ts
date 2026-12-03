@@ -46,17 +46,24 @@ export function checkRateLimit(
   };
 }
 
-export function getTrustedClientIp(request: Request): string {
-  const vercelIp = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
-  if (vercelIp) return vercelIp;
+export function getTrustedClientIpFromHeaders(
+  headers: Headers,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  if (env.VERCEL === "1") {
+    const vercelIp = headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+    if (vercelIp) return vercelIp;
+  }
 
-  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) return cfIp;
+  if (env.TRUST_CLOUDFLARE_PROXY === "true") {
+    const cfIp = headers.get("cf-connecting-ip")?.trim();
+    if (cfIp) return cfIp;
+  }
 
-  const realIp = request.headers.get("x-real-ip")?.trim();
+  const realIp = headers.get("x-real-ip")?.trim();
   if (realIp) return realIp;
 
-  const forwarded = request.headers.get("x-forwarded-for");
+  const forwarded = headers.get("x-forwarded-for");
   if (forwarded) {
     const parts = forwarded
       .split(",")
@@ -68,11 +75,23 @@ export function getTrustedClientIp(request: Request): string {
   return "unknown-ip";
 }
 
-export function getRateLimitKey(scope: string, request: Request): string {
+export function getTrustedClientIp(request: Request): string {
+  return getTrustedClientIpFromHeaders(request.headers);
+}
+
+export function getRateLimitKeyFromHeaders(
+  scope: string,
+  headers: Headers,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   const ipHash = createHash("sha256")
-    .update(getTrustedClientIp(request))
+    .update(getTrustedClientIpFromHeaders(headers, env))
     .digest("hex");
   return `${scope}:${ipHash}`;
+}
+
+export function getRateLimitKey(scope: string, request: Request): string {
+  return getRateLimitKeyFromHeaders(scope, request.headers);
 }
 
 export function getSupportFingerprint(request: Request): string {

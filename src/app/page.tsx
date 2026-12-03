@@ -133,7 +133,7 @@ export default function LandingPage() {
               <CardHeader>
                 <CardTitle>Lacak Cepat Kode Tiket</CardTitle>
                 <CardDescription>
-                  Masukkan kode tracking (contoh: CIV-2026-001 atau CIV-2026-002)
+                  Masukkan kode tracking (contoh: CIV-2026-ABC234)
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -141,25 +141,26 @@ export default function LandingPage() {
                   <Input
                     value={quickCode}
                     onChange={(e) => setQuickCode(e.target.value)}
-                    placeholder="CIV-2026-001"
-                    className="font-mono"
+                    placeholder="CIV-2026-ABC234"
+                    className="font-mono uppercase"
                     aria-label="Kode tracking"
                   />
                   <Button type="submit">Cari</Button>
                 </form>
-                <div className="flex flex-wrap gap-1.5 text-xs">
-                  <span className="text-muted-foreground">Contoh cepat:</span>
-                  {["CIV-2026-001", "CIV-2026-002", "CIV-2026-006"].map(
-                    (code) => (
-                      <Link
-                        key={code}
-                        href={`/track/${code}`}
-                        className="rounded bg-muted px-2 py-0.5 font-mono text-primary hover:bg-primary/10"
-                      >
-                        {code}
-                      </Link>
-                    ),
-                  )}
+                <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                  <Link
+                    href="/track"
+                    className="font-medium text-primary hover:underline"
+                  >
+                    Lihat riwayat laporan saya
+                  </Link>
+                  <span>•</span>
+                  <Link
+                    href="/demo"
+                    className="font-medium text-primary hover:underline"
+                  >
+                    Coba simulasi demo
+                  </Link>
                 </div>
               </CardContent>
             </Card>

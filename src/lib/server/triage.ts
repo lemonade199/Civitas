@@ -93,6 +93,23 @@ const STOPWORDS = new Set([
   "dan",
   "ini",
   "itu",
+  "belum",
+  "masih",
+  "sangat",
+  "bisa",
+  "jadi",
+  "warga",
+  "kel",
+  "kec",
+  "jln",
+  "jalan",
+  "desa",
+  "kota",
+  "kab",
+  "blok",
+  "depan",
+  "dekat",
+  "sekitar",
 ]);
 
 function tokenize(text: string): string[] {

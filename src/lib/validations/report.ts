@@ -78,7 +78,7 @@ export const similarQuerySchema = z.object({
   title: z.string().trim().max(160).optional(),
   description: z.string().trim().max(3000).optional(),
   category: z.union([z.literal(""), z.enum(REPORT_CATEGORIES)]).optional(),
-  location: z.string().trim().max(200).optional(),
+  location: z.string().trim().max(320).optional(),
 });
 
 export function validateEvidenceFile(file: {

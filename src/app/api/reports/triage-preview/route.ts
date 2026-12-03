@@ -119,7 +119,12 @@ export async function POST(request: Request) {
   const rawSimilar =
     title.length >= 4 && activeTickets
       ? scoreSimilarTickets(
-          { title, description, category, location },
+          {
+            title,
+            description,
+            category: rawTriage?.category ?? category,
+            location,
+          },
           activeTickets as Array<
             Pick<
               Ticket,

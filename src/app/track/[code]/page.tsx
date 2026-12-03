@@ -1,5 +1,10 @@
+import { headers } from "next/headers";
 import Link from "next/link";
 import { getPublicTicketByCode } from "@/lib/server/public-tracking";
+import {
+  checkRateLimit,
+  getRateLimitKeyFromHeaders,
+} from "@/lib/server/rate-limit";
 import { TrackDetailView } from "./track-detail-view";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +22,33 @@ export default async function TrackDetailPage({
 }: {
   params: Promise<{ code: string }>;
 }) {
+  const rate = checkRateLimit(
+    getRateLimitKeyFromHeaders("track-ssr", await headers()),
+    30,
+  );
+  if (!rate.allowed) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-12">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-destructive">
+              Terlalu Banyak Permintaan
+            </CardTitle>
+            <CardDescription>
+              Permintaan pelacakan dari perangkat Anda melebihi batas sementara.
+              Silakan coba lagi dalam {rate.retryAfterSeconds} detik.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-3">
+            <Button asChild>
+              <Link href="/track">Kembali ke Pencarian</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   const { code } = await params;
   const result = await getPublicTicketByCode(code);
 

@@ -325,7 +325,7 @@ export function ReportForm({
               : item,
           ),
         );
-      } else if (res.status === 409 || json?.alreadySupported) {
+      } else if (res.status === 409 && json?.alreadySupported) {
         setSupportedCodes((prev) => [...prev, trackingCode]);
       } else {
         setSupportError(json?.error ?? "Gagal mencatat dukungan.");
@@ -488,12 +488,12 @@ export function ReportForm({
                     Judul Laporan <span className="text-destructive">*</span>
                   </label>
                   <span className="text-[11px] text-muted-foreground tabular-nums">
-                    {watchedTitle.length}/120
+                    {watchedTitle.length}/160
                   </span>
                 </div>
                 <Input
                   id="report-title"
-                  maxLength={120}
+                  maxLength={160}
                   aria-required="true"
                   aria-invalid={Boolean(errors.title)}
                   aria-describedby={
@@ -521,13 +521,13 @@ export function ReportForm({
                     Deskripsi Laporan <span className="text-destructive">*</span>
                   </label>
                   <span className="text-[11px] text-muted-foreground tabular-nums">
-                    {watchedDescription.length}/2000
+                    {watchedDescription.length}/3000
                   </span>
                 </div>
                 <textarea
                   id="report-description"
                   rows={4}
-                  maxLength={2000}
+                  maxLength={3000}
                   aria-required="true"
                   aria-invalid={Boolean(errors.description)}
                   aria-describedby={
@@ -591,6 +591,7 @@ export function ReportForm({
                   </label>
                   <Input
                     id="report-location"
+                    maxLength={200}
                     aria-required="true"
                     aria-invalid={Boolean(errors.location)}
                     aria-describedby={
@@ -620,6 +621,7 @@ export function ReportForm({
                   </label>
                   <Input
                     id="report-kelurahan"
+                    maxLength={100}
                     aria-required="true"
                     aria-invalid={Boolean(errors.kelurahan)}
                     aria-describedby={
@@ -647,6 +649,7 @@ export function ReportForm({
                   </label>
                   <Input
                     id="report-rtrw"
+                    maxLength={20}
                     aria-invalid={Boolean(errors.rtRw)}
                     aria-describedby={
                       errors.rtRw ? "report-rtrw-error" : undefined
@@ -837,6 +840,7 @@ export function ReportForm({
                   </label>
                   <Input
                     id="report-name"
+                    maxLength={120}
                     aria-invalid={Boolean(errors.reporterName)}
                     aria-describedby={
                       errors.reporterName ? "report-name-error" : undefined
@@ -862,6 +866,7 @@ export function ReportForm({
                   </label>
                   <Input
                     id="report-contact"
+                    maxLength={120}
                     aria-invalid={Boolean(errors.reporterContact)}
                     aria-describedby={
                       errors.reporterContact

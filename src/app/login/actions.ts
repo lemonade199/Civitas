@@ -1,9 +1,14 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { sanitizeRedirectPath } from "@/lib/auth/rbac";
+import {
+  checkRateLimit,
+  getRateLimitKeyFromHeaders,
+} from "@/lib/server/rate-limit";
 import type { UserRole } from "@/types/database";
 
 export interface LoginFormState {
@@ -26,6 +31,18 @@ export async function loginAction(
     return {
       error:
         "Layanan autentikasi belum dikonfigurasi. Hubungi administrator sistem.",
+    };
+  }
+
+  const hdrs = await headers();
+  const ipRate = checkRateLimit(
+    getRateLimitKeyFromHeaders("login-ip", hdrs),
+    10,
+  );
+  const emailRate = checkRateLimit(`login-email:${email.toLowerCase()}`, 5);
+  if (!ipRate.allowed || !emailRate.allowed) {
+    return {
+      error: "Terlalu banyak percobaan login. Coba lagi dalam beberapa saat.",
     };
   }
 

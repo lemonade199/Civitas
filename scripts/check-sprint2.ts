@@ -5,6 +5,7 @@ import {
   detectEvidenceMimeFromBytes,
   reportFormSchema,
   sanitizeFileName,
+  similarQuerySchema,
   validateEvidenceFile,
 } from "../src/lib/validations/report.ts";
 import {
@@ -22,6 +23,7 @@ import {
   checkRateLimit,
   getRateLimitKey,
   getSupportFingerprint,
+  getTrustedClientIpFromHeaders,
 } from "../src/lib/server/rate-limit.ts";
 import { isSameOriginRequest } from "../src/lib/server/origin.ts";
 import {
@@ -348,16 +350,40 @@ assert.equal(h1.length, 64);
 
 // 7. Rate limiter & UA-independent IP keying
 const reqUa1 = new Request("http://localhost/api/reports", {
-  headers: { "x-vercel-forwarded-for": "203.0.113.5", "user-agent": "Bot/1" },
+  headers: { "x-forwarded-for": "203.0.113.5", "user-agent": "Bot/1" },
 });
 const reqUa2 = new Request("http://localhost/api/reports", {
-  headers: { "x-vercel-forwarded-for": "203.0.113.5", "user-agent": "Bot/2" },
+  headers: { "x-forwarded-for": "203.0.113.5", "user-agent": "Bot/2" },
 });
 assert.equal(
   getRateLimitKey("report", reqUa1),
   getRateLimitKey("report", reqUa2),
 );
 assert.equal(getSupportFingerprint(reqUa1), getSupportFingerprint(reqUa2));
+
+const spoofedProxyHeaders = new Headers({
+  "x-vercel-forwarded-for": "198.51.100.1",
+  "cf-connecting-ip": "198.51.100.2",
+  "x-forwarded-for": "203.0.113.99",
+});
+assert.equal(
+  getTrustedClientIpFromHeaders(spoofedProxyHeaders, { NODE_ENV: "test" }),
+  "203.0.113.99",
+);
+assert.equal(
+  getTrustedClientIpFromHeaders(spoofedProxyHeaders, {
+    NODE_ENV: "production",
+    VERCEL: "1",
+  }),
+  "198.51.100.1",
+);
+assert.equal(
+  getTrustedClientIpFromHeaders(spoofedProxyHeaders, {
+    NODE_ENV: "production",
+    TRUST_CLOUDFLARE_PROXY: "true",
+  }),
+  "198.51.100.2",
+);
 
 const baseTs = 1_700_000_000_000;
 assert.equal(checkRateLimit("test:ip", 2, baseTs).allowed, true);
@@ -560,5 +586,39 @@ assert.equal(
   }).health,
   "COMPLETED_LATE",
 );
+
+// 13. R2-02 & R2-03: similarQuerySchema length & no "kel" false positive
+assert.equal(
+  similarQuerySchema.safeParse({ location: "a".repeat(250) }).success,
+  true,
+);
+assert.equal(
+  similarQuerySchema.safeParse({ location: "a".repeat(321) }).success,
+  false,
+);
+
+const noKelFalsePositive = scoreSimilarTickets(
+  {
+    title: "Lampu taman rusak",
+    description: "Perlu perbaikan segera.",
+    category: "Lalu Lintas & Penerangan",
+    location: composeLocationText("Jl. Pemuda", "Sekayu"),
+  },
+  [
+    {
+      id: "t-kel",
+      tracking_code: "CIV-2026-KEL001",
+      title: "Rambu lalu lintas rusak",
+      description: "Tiang miring.",
+      category: "Lalu Lintas & Penerangan",
+      location_text: composeLocationText("Jl. Majapahit", "Pedurungan"),
+      status: "NEW",
+      priority: "MEDIUM",
+      support_count: 1,
+      created_at: "2026-12-03T00:00:00Z",
+    },
+  ],
+);
+assert.equal(noKelFalsePositive.length, 0);
 
 console.log("Sprint 2 checks passed");
