@@ -1,11 +1,23 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
+import { checkRateLimit, getRateLimitKey } from "@/lib/server/rate-limit";
 import { classifyReport, scoreSimilarTickets } from "@/lib/server/triage";
 import { similarQuerySchema } from "@/lib/validations/report";
 import type { Agency, Ticket, TriageRule } from "@/types/database";
 
 export async function POST(request: Request) {
+  const rate = checkRateLimit(getRateLimitKey("triage-preview", request), 30);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Terlalu banyak permintaan pratinjau. Coba sebentar lagi." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rate.retryAfterSeconds) },
+      },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -37,12 +49,21 @@ export async function POST(request: Request) {
     parsed.data;
 
   const [
-    { data: agencies },
-    { data: rules },
-    { data: activeTickets },
+    { data: agencies, error: agErr },
+    { data: rules, error: ruleErr },
+    { data: activeTickets, error: ticketErr },
   ] = await Promise.all([
-    admin.from("agencies").select("*").eq("is_active", true),
-    admin.from("triage_rules").select("*").eq("is_active", true),
+    admin
+      .from("agencies")
+      .select("*")
+      .eq("is_active", true)
+      .order("code", { ascending: true }),
+    admin
+      .from("triage_rules")
+      .select("*")
+      .eq("is_active", true)
+      .order("urgency_score", { ascending: false })
+      .order("keyword", { ascending: true }),
     title.length >= 4
       ? admin
           .from("tickets")
@@ -52,10 +73,17 @@ export async function POST(request: Request) {
           .in("status", ["NEW", "ACCEPTED", "IN_PROGRESS"])
           .order("created_at", { ascending: false })
           .limit(100)
-      : Promise.resolve({ data: [] }),
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
-  const triage =
+  if (agErr || ruleErr || ticketErr) {
+    return NextResponse.json(
+      { error: "Gagal memuat pratinjau klasifikasi." },
+      { status: 500 },
+    );
+  }
+
+  const rawTriage =
     (title.length > 0 || description.length > 0) &&
     agencies &&
     agencies.length > 0
@@ -68,7 +96,19 @@ export async function POST(request: Request) {
         })
       : null;
 
-  const similar =
+  const triage = rawTriage
+    ? {
+        category: rawTriage.category,
+        agencyName: rawTriage.agencyName,
+        priority: rawTriage.priority,
+        urgencyScore: rawTriage.urgencyScore,
+        slaMinutes: rawTriage.slaMinutes,
+        matchedKeywords: rawTriage.matchedKeywords,
+        reason: rawTriage.reason,
+      }
+    : null;
+
+  const rawSimilar =
     title.length >= 4 && activeTickets
       ? scoreSimilarTickets(
           { title, description, category, location },
@@ -89,6 +129,17 @@ export async function POST(request: Request) {
           >,
         )
       : [];
+
+  const similar = rawSimilar.map((item) => ({
+    trackingCode: item.trackingCode,
+    title: item.title,
+    category: item.category,
+    locationText: item.locationText,
+    status: item.status,
+    priority: item.priority,
+    supportCount: item.supportCount,
+    createdAt: item.createdAt,
+  }));
 
   return NextResponse.json({
     configured: true,

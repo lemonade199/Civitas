@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {
+  buildSafeStoredFileName,
   composeLocationText,
+  detectEvidenceMimeFromBytes,
   reportFormSchema,
   sanitizeFileName,
   validateEvidenceFile,
@@ -11,8 +13,16 @@ import {
   generateTrackingCode,
   scoreSimilarTickets,
 } from "../src/lib/server/triage.ts";
-import { GENESIS_HASH, computeAuditHash } from "../src/lib/server/audit.ts";
-import { checkRateLimit } from "../src/lib/server/rate-limit.ts";
+import {
+  GENESIS_HASH,
+  canonicalizeJson,
+  computeAuditHash,
+} from "../src/lib/server/audit.ts";
+import {
+  checkRateLimit,
+  getRateLimitKey,
+  getSupportFingerprint,
+} from "../src/lib/server/rate-limit.ts";
 import type { Agency, TriageRule } from "../src/types/database.ts";
 
 // 1. Zod reportFormSchema
@@ -55,7 +65,20 @@ const invalidShort = reportFormSchema.safeParse({
 });
 assert.equal(invalidShort.success, false);
 
-// 2. Evidence validation & helpers
+const nullByteInvalid = reportFormSchema.safeParse({
+  title: "Kabel putus\0di jalan",
+  description: "Kabel listrik putus menjuntai ke jalan raya dan membahayakan.",
+  category: "Lalu Lintas & Penerangan",
+  location: "Jl. Pemuda No. 42",
+  kelurahan: "Sekayu",
+  rtRw: "",
+  isAnonymous: true,
+  reporterName: "",
+  reporterContact: "",
+});
+assert.equal(nullByteInvalid.success, false);
+
+// 2. Evidence validation, magic bytes, & filename sanitization
 assert.equal(
   validateEvidenceFile({ name: "foto.jpg", type: "image/jpeg", size: 1024 }),
   null,
@@ -64,12 +87,16 @@ assert.equal(
   validateEvidenceFile({
     name: "doc.pdf",
     type: "application/pdf",
-    size: 5 * 1024 * 1024,
+    size: 4 * 1024 * 1024,
   }),
   null,
 );
 assert.notEqual(
-  validateEvidenceFile({ name: "script.exe", type: "application/x-msdownload", size: 512 }),
+  validateEvidenceFile({
+    name: "script.exe",
+    type: "application/x-msdownload",
+    size: 512,
+  }),
   null,
 );
 assert.notEqual(
@@ -80,26 +107,56 @@ assert.notEqual(
   validateEvidenceFile({
     name: "huge.png",
     type: "image/png",
-    size: 5 * 1024 * 1024 + 1,
+    size: 4 * 1024 * 1024 + 1,
   }),
   null,
 );
+
+// Magic bytes verification
+assert.deepEqual(
+  detectEvidenceMimeFromBytes(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])),
+  { mime: "image/jpeg", ext: ".jpg" },
+);
+assert.deepEqual(
+  detectEvidenceMimeFromBytes(
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  ),
+  { mime: "image/png", ext: ".png" },
+);
+assert.deepEqual(
+  detectEvidenceMimeFromBytes(
+    Buffer.from("RIFF1234WEBP", "ascii"),
+  ),
+  { mime: "image/webp", ext: ".webp" },
+);
+assert.deepEqual(
+  detectEvidenceMimeFromBytes(Buffer.from("%PDF-1.7\n1 0 obj\n", "latin1")),
+  { mime: "application/pdf", ext: ".pdf" },
+);
+assert.equal(
+  detectEvidenceMimeFromBytes(Buffer.from("<html><script>alert(1)</script></html>")),
+  null,
+);
+assert.equal(
+  detectEvidenceMimeFromBytes(
+    Buffer.from("%PDF-1.7\n/OpenAction /JavaScript (app.alert(1))", "latin1"),
+  ),
+  null,
+);
+
 assert.equal(
   composeLocationText("Jl. Pemuda", "Sekayu", "02/04"),
   "Jl. Pemuda, Kel. Sekayu, RT/RW 02/04",
 );
 assert.equal(sanitizeFileName("../../evil file?.jpg"), "evil_file_.jpg");
+assert.equal(sanitizeFileName(".."), "evidence");
+assert.equal(
+  buildSafeStoredFileName("xss.html", ".jpg"),
+  "xss.jpg",
+);
 
-// 3. Server Smart Triage
+// 3. Server Smart Triage & Deterministic Fallback
 const agencies: Agency[] = [
-  {
-    id: "ag-dishub",
-    name: "Dinas Perhubungan",
-    code: "DISHUB",
-    description: null,
-    is_active: true,
-    created_at: "2026-01-01T00:00:00Z",
-  },
   {
     id: "ag-pu",
     name: "Dinas Pekerjaan Umum",
@@ -108,20 +165,17 @@ const agencies: Agency[] = [
     is_active: true,
     created_at: "2026-01-01T00:00:00Z",
   },
-];
-
-const rules: TriageRule[] = [
   {
-    id: "r1",
-    keyword: "kabel putus",
-    category: "Lalu Lintas & Penerangan",
-    agency_id: "ag-dishub",
-    priority: "EMERGENCY",
-    urgency_score: 96,
-    sla_minutes: 240,
+    id: "ag-dishub",
+    name: "Dinas Perhubungan",
+    code: "DISHUB",
+    description: null,
     is_active: true,
     created_at: "2026-01-01T00:00:00Z",
   },
+];
+
+const rules: TriageRule[] = [
   {
     id: "r2",
     keyword: "lampu jalan",
@@ -130,6 +184,17 @@ const rules: TriageRule[] = [
     priority: "MEDIUM",
     urgency_score: 64,
     sla_minutes: 4320,
+    is_active: true,
+    created_at: "2026-01-01T00:00:00Z",
+  },
+  {
+    id: "r1",
+    keyword: "kabel putus",
+    category: "Lalu Lintas & Penerangan",
+    agency_id: "ag-dishub",
+    priority: "EMERGENCY",
+    urgency_score: 96,
+    sla_minutes: 240,
     is_active: true,
     created_at: "2026-01-01T00:00:00Z",
   },
@@ -157,24 +222,22 @@ assert.equal(matched.priority, "EMERGENCY");
 assert.equal(matched.agencyId, "ag-dishub");
 assert.deepEqual(matched.matchedKeywords, ["kabel putus", "lampu jalan"]);
 
-const fallbackCat = classifyReport({
-  title: "Pagar jembatan rusak",
-  description: "Pagar pembatas jembatan berkarat dan patah.",
-  category: "Jalan & Infrastruktur",
-  rules,
-  agencies,
-});
-assert.equal(fallbackCat.agencyId, "ag-pu");
-assert.equal(fallbackCat.priority, "MEDIUM");
-
-const fallbackOther = classifyReport({
+const fallbackOtherA = classifyReport({
   title: "Laporan umum lainnya",
   description: "Permintaan pengecekan fasilitas umum warga.",
   category: "Lainnya",
   rules,
   agencies,
 });
-assert.equal(fallbackOther.priority, "LOW");
+const fallbackOtherB = classifyReport({
+  title: "Laporan umum lainnya",
+  description: "Permintaan pengecekan fasilitas umum warga.",
+  category: "Lainnya",
+  rules,
+  agencies: [...agencies].reverse(),
+});
+assert.equal(fallbackOtherA.priority, "LOW");
+assert.equal(fallbackOtherA.agencyId, fallbackOtherB.agencyId);
 
 // 4. Duplicate / similar report scoring
 const similar = scoreSimilarTickets(
@@ -214,7 +277,7 @@ const similar = scoreSimilarTickets(
 assert.equal(similar.length, 1);
 assert.equal(similar[0].trackingCode, "CIV-2026-AAA111");
 
-// 5. Tracking code & SLA deadline
+// 5. Tracking code & SLA deadline (CALENDAR + BUSINESS)
 const code = generateTrackingCode(new Date("2026-12-03T00:00:00Z"));
 assert.match(code, /^CIV-2026-[A-HJ-NP-Z2-9]{6}$/);
 
@@ -222,33 +285,73 @@ const created = new Date("2026-12-03T02:00:00Z"); // 09:00 WIB Thursday
 const calDeadline = computeSlaDeadline(created, 240, "CALENDAR");
 assert.equal(calDeadline.toISOString(), "2026-12-03T06:00:00.000Z");
 
-// 6. Audit hash determinism
+// 16:59:45 WIB Thursday + 1 min -> 08:00:45 WIB Friday (01:00:45 UTC)
+const lateThu = new Date("2026-12-03T09:59:45.000Z");
+const bizRollover = computeSlaDeadline(lateThu, 1, "BUSINESS");
+assert.equal(bizRollover.toISOString(), "2026-12-04T01:00:45.000Z");
+
+// Saturday 10:00 WIB + 60 min -> Monday 09:00 WIB (02:00 UTC)
+const saturday = new Date("2026-12-05T03:00:00.000Z");
+const bizWeekend = computeSlaDeadline(saturday, 60, "BUSINESS");
+assert.equal(bizWeekend.toISOString(), "2026-12-07T02:00:00.000Z");
+
+// 6. Audit hash determinism + TIMESTAMPTZ normalization + ticketId/actorId sensitivity
+assert.equal(canonicalizeJson([1, undefined, "a"]), '[1,null,"a"]');
+
 const h1 = computeAuditHash({
+  ticketId: "tkt-1",
+  actorId: null,
   prevHash: GENESIS_HASH,
   sequenceNumber: 1,
   eventType: "TICKET_CREATED",
   payload: { b: 2, a: 1 },
-  createdAt: "2026-12-03T00:00:00.000Z",
+  createdAt: "2026-12-03T00:00:00.123Z",
 });
-const h2 = computeAuditHash({
+const hPgReadback = computeAuditHash({
+  ticketId: "tkt-1",
+  actorId: null,
   prevHash: GENESIS_HASH,
   sequenceNumber: 1,
   eventType: "TICKET_CREATED",
   payload: { a: 1, b: 2 },
-  createdAt: "2026-12-03T00:00:00.000Z",
+  createdAt: "2026-12-03T00:00:00.123+00:00",
 });
-const hTampered = computeAuditHash({
+const hDiffTicket = computeAuditHash({
+  ticketId: "tkt-2",
+  actorId: null,
   prevHash: GENESIS_HASH,
   sequenceNumber: 1,
   eventType: "TICKET_CREATED",
-  payload: { a: 1, b: 99 },
-  createdAt: "2026-12-03T00:00:00.000Z",
+  payload: { a: 1, b: 2 },
+  createdAt: "2026-12-03T00:00:00.123Z",
 });
-assert.equal(h1, h2);
-assert.notEqual(h1, hTampered);
+const hDiffActor = computeAuditHash({
+  ticketId: "tkt-1",
+  actorId: "usr-1",
+  prevHash: GENESIS_HASH,
+  sequenceNumber: 1,
+  eventType: "TICKET_CREATED",
+  payload: { a: 1, b: 2 },
+  createdAt: "2026-12-03T00:00:00.123Z",
+});
+assert.equal(h1, hPgReadback);
+assert.notEqual(h1, hDiffTicket);
+assert.notEqual(h1, hDiffActor);
 assert.equal(h1.length, 64);
 
-// 7. Rate limiter
+// 7. Rate limiter & UA-independent IP keying
+const reqUa1 = new Request("http://localhost/api/reports", {
+  headers: { "x-vercel-forwarded-for": "203.0.113.5", "user-agent": "Bot/1" },
+});
+const reqUa2 = new Request("http://localhost/api/reports", {
+  headers: { "x-vercel-forwarded-for": "203.0.113.5", "user-agent": "Bot/2" },
+});
+assert.equal(
+  getRateLimitKey("report", reqUa1),
+  getRateLimitKey("report", reqUa2),
+);
+assert.equal(getSupportFingerprint(reqUa1), getSupportFingerprint(reqUa2));
+
 const baseTs = 1_700_000_000_000;
 assert.equal(checkRateLimit("test:ip", 2, baseTs).allowed, true);
 assert.equal(checkRateLimit("test:ip", 2, baseTs + 1000).allowed, true);

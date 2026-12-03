@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
+import { TRACKING_CODE_REGEX } from "@/lib/validations/report";
 import type { TicketPriority } from "@/types/database";
 import type { SubmittedReportSummary } from "../report-form";
 import { SuccessView } from "./success-view";
@@ -27,7 +28,11 @@ export default async function ReportSuccessPage({
 
   let serverSummary: SubmittedReportSummary | null = null;
 
-  if (normalizedCode && isSupabaseAdminConfigured()) {
+  if (
+    normalizedCode &&
+    TRACKING_CODE_REGEX.test(normalizedCode) &&
+    isSupabaseAdminConfigured()
+  ) {
     const admin = createAdminClient();
     const { data } = await admin
       .from("tickets")

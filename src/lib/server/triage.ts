@@ -102,7 +102,10 @@ export function classifyReport(input: {
   rules: TriageRule[];
   agencies: Agency[];
 }): ServerTriageResult {
-  const activeAgencies = input.agencies.filter((a) => a.is_active);
+  const activeAgencies = input.agencies
+    .filter((a) => a.is_active)
+    .sort((a, b) => a.code.localeCompare(b.code));
+
   if (activeAgencies.length === 0) {
     throw new Error("Tidak ada instansi aktif untuk klasifikasi laporan.");
   }
@@ -110,15 +113,14 @@ export function classifyReport(input: {
   const agencyById = new Map(activeAgencies.map((a) => [a.id, a]));
   const haystack = `${input.title} ${input.description}`.toLowerCase();
 
-  const matched = input.rules.filter(
-    (r) =>
-      r.is_active &&
-      agencyById.has(r.agency_id) &&
-      haystack.includes(r.keyword.toLowerCase()),
-  );
-
-  if (matched.length > 0) {
-    const best = [...matched].sort((a, b) => {
+  const matched = input.rules
+    .filter(
+      (r) =>
+        r.is_active &&
+        agencyById.has(r.agency_id) &&
+        haystack.includes(r.keyword.toLowerCase()),
+    )
+    .sort((a, b) => {
       if (b.urgency_score !== a.urgency_score) {
         return b.urgency_score - a.urgency_score;
       }
@@ -126,8 +128,10 @@ export function classifyReport(input: {
         return a.sla_minutes - b.sla_minutes;
       }
       return a.keyword.localeCompare(b.keyword);
-    })[0];
+    });
 
+  if (matched.length > 0) {
+    const best = matched[0];
     const agency = agencyById.get(best.agency_id)!;
     const matchedKeywords = matched.map((m) => m.keyword);
 
@@ -262,42 +266,70 @@ export function computeSlaDeadline(
     return new Date(createdAt.getTime() + slaMinutes * 60_000);
   }
 
-  // Advance business minutes in UTC+7 (Mon-Fri 08:00-17:00)
+  // Advance business ms in UTC+7 (Mon-Fri 08:00:00.000 - 17:00:00.000 WIB)
   const WIB_OFFSET_MS = 7 * 60 * 60_000;
   let cursorMs = createdAt.getTime() + WIB_OFFSET_MS;
-  let remaining = slaMinutes;
+  let remainingMs = Math.max(0, slaMinutes) * 60_000;
 
-  while (remaining > 0) {
+  while (remainingMs > 0) {
     const d = new Date(cursorMs);
     const day = d.getUTCDay();
-    const hour = d.getUTCHours();
-    const minute = d.getUTCMinutes();
 
     if (day === 0 || day === 6) {
       const daysToMonday = day === 6 ? 2 : 1;
-      d.setUTCDate(d.getUTCDate() + daysToMonday);
-      d.setUTCHours(8, 0, 0, 0);
-      cursorMs = d.getTime();
+      cursorMs = Date.UTC(
+        d.getUTCFullYear(),
+        d.getUTCMonth(),
+        d.getUTCDate() + daysToMonday,
+        8,
+        0,
+        0,
+        0,
+      );
       continue;
     }
 
-    if (hour < 8) {
-      d.setUTCHours(8, 0, 0, 0);
-      cursorMs = d.getTime();
+    const startOfDayMs = Date.UTC(
+      d.getUTCFullYear(),
+      d.getUTCMonth(),
+      d.getUTCDate(),
+      8,
+      0,
+      0,
+      0,
+    );
+    const endOfDayMs = Date.UTC(
+      d.getUTCFullYear(),
+      d.getUTCMonth(),
+      d.getUTCDate(),
+      17,
+      0,
+      0,
+      0,
+    );
+
+    if (cursorMs < startOfDayMs) {
+      cursorMs = startOfDayMs;
       continue;
     }
 
-    if (hour >= 17) {
-      d.setUTCDate(d.getUTCDate() + 1);
-      d.setUTCHours(8, 0, 0, 0);
-      cursorMs = d.getTime();
+    if (cursorMs >= endOfDayMs) {
+      cursorMs = Date.UTC(
+        d.getUTCFullYear(),
+        d.getUTCMonth(),
+        d.getUTCDate() + 1,
+        8,
+        0,
+        0,
+        0,
+      );
       continue;
     }
 
-    const minutesLeftToday = (17 - hour) * 60 - minute;
-    const step = Math.min(remaining, minutesLeftToday);
-    cursorMs += step * 60_000;
-    remaining -= step;
+    const msLeftToday = endOfDayMs - cursorMs;
+    const stepMs = Math.min(remainingMs, msLeftToday);
+    cursorMs += stepMs;
+    remainingMs -= stepMs;
   }
 
   return new Date(cursorMs - WIB_OFFSET_MS);

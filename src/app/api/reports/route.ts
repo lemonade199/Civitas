@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { GENESIS_HASH, computeAuditHash } from "@/lib/server/audit";
-import { checkRateLimit, getClientFingerprint } from "@/lib/server/rate-limit";
+import { checkRateLimit, getRateLimitKey } from "@/lib/server/rate-limit";
 import {
   classifyReport,
   computeSlaDeadline,
@@ -11,25 +11,29 @@ import {
 } from "@/lib/server/triage";
 import {
   MAX_EVIDENCE_FILES,
+  MAX_EVIDENCE_TOTAL_BYTES,
+  buildSafeStoredFileName,
   composeLocationText,
+  detectEvidenceMimeFromBytes,
   reportFormSchema,
-  sanitizeFileName,
   validateEvidenceFile,
 } from "@/lib/validations/report";
 import type { Agency, TriageRule } from "@/types/database";
 
-export async function POST(request: Request) {
-  if (!isSupabaseAdminConfigured()) {
-    return NextResponse.json(
-      { error: "Database Supabase belum dikonfigurasi (.env.local)." },
-      { status: 503 },
-    );
+interface CachedSettings {
+  slaMode: "CALENDAR" | "BUSINESS";
+  rateLimitPerMin: number;
+  expiresAt: number;
+}
+
+let settingsCache: CachedSettings | null = null;
+
+async function getRuntimeSettings(admin: ReturnType<typeof createAdminClient>) {
+  const now = Date.now();
+  if (settingsCache && settingsCache.expiresAt > now) {
+    return settingsCache;
   }
 
-  const admin = createAdminClient();
-  const fingerprint = getClientFingerprint(request);
-
-  // Load runtime settings with safe defaults
   const { data: settingsRows } = await admin
     .from("system_settings")
     .select("key, value")
@@ -51,7 +55,25 @@ export async function POST(request: Request) {
     }
   }
 
-  const rate = checkRateLimit(`report:${fingerprint}`, rateLimitPerMin);
+  settingsCache = {
+    slaMode,
+    rateLimitPerMin,
+    expiresAt: now + 60_000,
+  };
+  return settingsCache;
+}
+
+export async function POST(request: Request) {
+  if (!isSupabaseAdminConfigured()) {
+    return NextResponse.json(
+      { error: "Layanan pelaporan sedang tidak tersedia." },
+      { status: 503 },
+    );
+  }
+
+  // Enforce baseline rate limit before any DB call
+  const limitPerMin = settingsCache?.rateLimitPerMin ?? 5;
+  const rate = checkRateLimit(getRateLimitKey("report", request), limitPerMin);
   if (!rate.allowed) {
     return NextResponse.json(
       {
@@ -75,16 +97,21 @@ export async function POST(request: Request) {
     );
   }
 
+  const getField = (key: string): string => {
+    const val = formData.get(key);
+    return typeof val === "string" ? val : "";
+  };
+
   const parsed = reportFormSchema.safeParse({
-    title: String(formData.get("title") ?? ""),
-    description: String(formData.get("description") ?? ""),
-    category: String(formData.get("category") ?? ""),
-    location: String(formData.get("location") ?? ""),
-    kelurahan: String(formData.get("kelurahan") ?? ""),
-    rtRw: String(formData.get("rtRw") ?? ""),
-    isAnonymous: formData.get("isAnonymous") === "true",
-    reporterName: String(formData.get("reporterName") ?? ""),
-    reporterContact: String(formData.get("reporterContact") ?? ""),
+    title: getField("title"),
+    description: getField("description"),
+    category: getField("category"),
+    location: getField("location"),
+    kelurahan: getField("kelurahan"),
+    rtRw: getField("rtRw"),
+    isAnonymous: getField("isAnonymous") === "true",
+    reporterName: getField("reporterName"),
+    reporterContact: getField("reporterContact"),
   });
 
   if (!parsed.success) {
@@ -103,7 +130,10 @@ export async function POST(request: Request) {
 
   const rawFiles = formData
     .getAll("files")
-    .filter((item): item is File => item instanceof File && item.size > 0);
+    .filter(
+      (item): item is File =>
+        item instanceof File && !(item.size === 0 && item.name === ""),
+    );
 
   if (rawFiles.length > MAX_EVIDENCE_FILES) {
     return NextResponse.json(
@@ -111,6 +141,14 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+
+  let totalBytes = 0;
+  const preparedFiles: Array<{
+    buffer: Buffer;
+    safeName: string;
+    mime: string;
+    size: number;
+  }> = [];
 
   for (const file of rawFiles) {
     const fileErr = validateEvidenceFile({
@@ -121,12 +159,50 @@ export async function POST(request: Request) {
     if (fileErr) {
       return NextResponse.json({ error: fileErr }, { status: 400 });
     }
+
+    totalBytes += file.size;
+    if (totalBytes > MAX_EVIDENCE_TOTAL_BYTES) {
+      return NextResponse.json(
+        { error: "Total ukuran seluruh lampiran maksimal 4 MB." },
+        { status: 400 },
+      );
+    }
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const detected = detectEvidenceMimeFromBytes(buffer);
+    if (!detected) {
+      return NextResponse.json(
+        {
+          error: `Isi file "${file.name}" tidak cocok dengan format JPG, PNG, WebP, atau PDF yang aman.`,
+        },
+        { status: 400 },
+      );
+    }
+
+    preparedFiles.push({
+      buffer,
+      safeName: buildSafeStoredFileName(file.name, detected.ext),
+      mime: detected.mime,
+      size: buffer.byteLength,
+    });
   }
+
+  const admin = createAdminClient();
+  const settings = await getRuntimeSettings(admin);
 
   const [{ data: agencies, error: agErr }, { data: rules, error: ruleErr }] =
     await Promise.all([
-      admin.from("agencies").select("*").eq("is_active", true),
-      admin.from("triage_rules").select("*").eq("is_active", true),
+      admin
+        .from("agencies")
+        .select("*")
+        .eq("is_active", true)
+        .order("code", { ascending: true }),
+      admin
+        .from("triage_rules")
+        .select("*")
+        .eq("is_active", true)
+        .order("urgency_score", { ascending: false })
+        .order("keyword", { ascending: true }),
     ]);
 
   if (agErr || ruleErr || !agencies || agencies.length === 0) {
@@ -145,9 +221,10 @@ export async function POST(request: Request) {
     agencies: agencies as Agency[],
   });
 
+  const ticketId = randomUUID();
   const now = new Date();
   const nowIso = now.toISOString();
-  const deadline = computeSlaDeadline(now, triage.slaMinutes, slaMode);
+  const deadline = computeSlaDeadline(now, triage.slaMinutes, settings.slaMode);
   const deadlineIso = deadline.toISOString();
   const locationText = composeLocationText(
     data.location,
@@ -155,132 +232,101 @@ export async function POST(request: Request) {
     data.rtRw,
   );
 
-  let createdTicket: { id: string; tracking_code: string } | null = null;
   const uploadedPaths: string[] = [];
+  const evidenceMeta: Array<{
+    storage_path: string;
+    file_name: string;
+    mime_type: string;
+    file_size: number;
+  }> = [];
 
   try {
-    // Retry on rare tracking_code collision
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const candidateCode = generateTrackingCode(now);
-      const { data: inserted, error: insertErr } = await admin
-        .from("tickets")
-        .insert({
-          tracking_code: candidateCode,
-          title: data.title,
-          description: data.description,
-          category: triage.category,
-          location_text: locationText,
-          priority: triage.priority,
-          status: "NEW",
-          urgency_score: triage.urgencyScore,
-          triage_reason: triage.reason,
-          matched_keywords: triage.matchedKeywords,
-          agency_id: triage.agencyId,
-          is_anonymous: data.isAnonymous,
-          sla_duration_minutes: triage.slaMinutes,
-          sla_deadline: deadlineIso,
-          created_at: nowIso,
-          updated_at: nowIso,
-        })
-        .select("id, tracking_code")
-        .single();
-
-      if (!insertErr && inserted) {
-        createdTicket = inserted;
-        break;
-      }
-      if (insertErr?.code !== "23505") {
-        throw insertErr ?? new Error("Gagal menyimpan laporan.");
-      }
-    }
-
-    if (!createdTicket) {
-      throw new Error("Gagal membuat kode tracking unik.");
-    }
-
-    if (!data.isAnonymous && (data.reporterName || data.reporterContact)) {
-      const { error: repErr } = await admin.from("ticket_reporters").insert({
-        ticket_id: createdTicket.id,
-        reporter_name: data.reporterName || null,
-        reporter_contact: data.reporterContact || null,
-      });
-      if (repErr) throw repErr;
-    }
-
-    for (const file of rawFiles) {
-      const safeName = sanitizeFileName(file.name);
-      const storagePath = `${createdTicket.id}/${randomUUID()}-${safeName}`;
-      const buffer = Buffer.from(await file.arrayBuffer());
+    for (const file of preparedFiles) {
+      const storagePath = `${ticketId}/${randomUUID()}-${file.safeName}`;
+      uploadedPaths.push(storagePath);
 
       const { error: uploadErr } = await admin.storage
         .from("ticket-evidence")
-        .upload(storagePath, buffer, {
-          contentType: file.type,
+        .upload(storagePath, file.buffer, {
+          contentType: file.mime,
           upsert: false,
         });
       if (uploadErr) throw uploadErr;
 
-      uploadedPaths.push(storagePath);
-
-      const { error: evErr } = await admin.from("ticket_evidence").insert({
-        ticket_id: createdTicket.id,
-        kind: "REPORT",
-        is_public: false,
+      evidenceMeta.push({
         storage_path: storagePath,
-        file_name: safeName,
-        mime_type: file.type,
+        file_name: file.safeName,
+        mime_type: file.mime,
         file_size: file.size,
       });
-      if (evErr) throw evErr;
     }
 
-    const { error: eventErr } = await admin.from("ticket_events").insert({
-      ticket_id: createdTicket.id,
-      actor_id: null,
-      event_type: "TICKET_CREATED",
-      new_value: {
-        status: "NEW",
+    let finalTrackingCode: string | null = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const candidateCode = generateTrackingCode(now);
+      const auditPayload = {
+        trackingCode: candidateCode,
+        category: triage.category,
         priority: triage.priority,
-        agency_id: triage.agencyId,
-      },
-      public_note: `Laporan diterima dan diklasifikasikan ke ${triage.category} (${triage.agencyName}).`,
-      internal_note: null,
-      created_at: nowIso,
-    });
-    if (eventErr) throw eventErr;
+        agencyId: triage.agencyId,
+        isAnonymous: data.isAnonymous,
+        evidenceCount: evidenceMeta.length,
+      };
 
-    const auditPayload = {
-      trackingCode: createdTicket.tracking_code,
-      category: triage.category,
-      priority: triage.priority,
-      agencyId: triage.agencyId,
-      isAnonymous: data.isAnonymous,
-      evidenceCount: rawFiles.length,
-    };
+      const currentHash = computeAuditHash({
+        ticketId,
+        actorId: null,
+        prevHash: GENESIS_HASH,
+        sequenceNumber: 1,
+        eventType: "TICKET_CREATED",
+        payload: auditPayload,
+        createdAt: nowIso,
+      });
 
-    const currentHash = computeAuditHash({
-      prevHash: GENESIS_HASH,
-      sequenceNumber: 1,
-      eventType: "TICKET_CREATED",
-      payload: auditPayload,
-      createdAt: nowIso,
-    });
+      const { data: rpcRows, error: rpcErr } = await admin.rpc(
+        "create_report_atomic",
+        {
+          p_ticket_id: ticketId,
+          p_tracking_code: candidateCode,
+          p_title: data.title,
+          p_description: data.description,
+          p_category: triage.category,
+          p_location_text: locationText,
+          p_priority: triage.priority,
+          p_urgency_score: triage.urgencyScore,
+          p_triage_reason: triage.reason,
+          p_matched_keywords: triage.matchedKeywords,
+          p_agency_id: triage.agencyId,
+          p_is_anonymous: data.isAnonymous,
+          p_sla_duration_minutes: triage.slaMinutes,
+          p_sla_deadline: deadlineIso,
+          p_reporter_name: data.isAnonymous ? "" : data.reporterName,
+          p_reporter_contact: data.isAnonymous ? "" : data.reporterContact,
+          p_evidence: evidenceMeta,
+          p_event_public_note: `Laporan diterima dan diklasifikasikan ke ${triage.category} (${triage.agencyName}).`,
+          p_audit_payload: auditPayload,
+          p_prev_hash: GENESIS_HASH,
+          p_current_hash: currentHash,
+          p_created_at: nowIso,
+        },
+      );
 
-    const { error: auditErr } = await admin.from("audit_logs").insert({
-      ticket_id: createdTicket.id,
-      sequence_number: 1,
-      event_type: "TICKET_CREATED",
-      payload: auditPayload,
-      actor_id: null,
-      prev_hash: GENESIS_HASH,
-      current_hash: currentHash,
-      created_at: nowIso,
-    });
-    if (auditErr) throw auditErr;
+      if (!rpcErr && Array.isArray(rpcRows) && rpcRows[0]?.tracking_code) {
+        finalTrackingCode = rpcRows[0].tracking_code as string;
+        break;
+      }
+      if (rpcErr?.code !== "23505") {
+        throw rpcErr ?? new Error("Gagal menyimpan laporan.");
+      }
+    }
+
+    if (!finalTrackingCode) {
+      throw new Error("Gagal membuat kode tracking unik.");
+    }
 
     return NextResponse.json(
       {
-        trackingCode: createdTicket.tracking_code,
+        trackingCode: finalTrackingCode,
         category: triage.category,
         priority: triage.priority,
         agencyName: triage.agencyName,
@@ -288,16 +334,20 @@ export async function POST(request: Request) {
         slaDeadline: deadlineIso,
         matchedKeywords: triage.matchedKeywords,
         triageReason: triage.reason,
-        evidenceCount: rawFiles.length,
+        evidenceCount: evidenceMeta.length,
       },
       { status: 201 },
     );
-  } catch {
+  } catch (err) {
+    console.error("[api/reports] submit failed", {
+      message: err instanceof Error ? err.message : "unknown",
+    });
     if (uploadedPaths.length > 0) {
-      await admin.storage.from("ticket-evidence").remove(uploadedPaths);
-    }
-    if (createdTicket) {
-      await admin.from("tickets").delete().eq("id", createdTicket.id);
+      try {
+        await admin.storage.from("ticket-evidence").remove(uploadedPaths);
+      } catch {
+        // best-effort storage cleanup
+      }
     }
     return NextResponse.json(
       { error: "Gagal memproses pengiriman laporan. Silakan coba lagi." },

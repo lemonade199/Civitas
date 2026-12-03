@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 
 // shortcut: in-memory per-instance rate limiter; upgrade to Redis or DB table for multi-instance production
 const WINDOW_MS = 60_000;
@@ -25,8 +25,16 @@ export function checkRateLimit(
   }
 
   if (buckets.size >= MAX_ENTRIES && !buckets.has(key)) {
-    const firstKey = buckets.keys().next().value;
-    if (firstKey) buckets.delete(firstKey);
+    for (const [k, timestamps] of buckets.entries()) {
+      const valid = timestamps.filter((ts) => ts > cutoff);
+      if (valid.length === 0) {
+        buckets.delete(k);
+      }
+    }
+    if (buckets.size >= MAX_ENTRIES) {
+      const firstKey = buckets.keys().next().value;
+      if (firstKey) buckets.delete(firstKey);
+    }
   }
 
   recent.push(nowMs);
@@ -38,13 +46,38 @@ export function checkRateLimit(
   };
 }
 
-export function getClientFingerprint(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  const ip =
-    forwarded?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip")?.trim() ||
-    "unknown-ip";
-  const ua = request.headers.get("user-agent") ?? "unknown-ua";
+export function getTrustedClientIp(request: Request): string {
+  const vercelIp = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+  if (vercelIp) return vercelIp;
 
-  return createHash("sha256").update(`${ip}|${ua}`).digest("hex");
+  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp;
+
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const parts = forwarded
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
+  }
+
+  return "unknown-ip";
+}
+
+export function getRateLimitKey(scope: string, request: Request): string {
+  const ipHash = createHash("sha256")
+    .update(getTrustedClientIp(request))
+    .digest("hex");
+  return `${scope}:${ipHash}`;
+}
+
+export function getSupportFingerprint(request: Request): string {
+  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY || "civitas-dev-salt";
+  return createHmac("sha256", secret)
+    .update(getTrustedClientIp(request))
+    .digest("hex");
 }

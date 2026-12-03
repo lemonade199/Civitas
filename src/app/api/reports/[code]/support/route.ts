@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
-import { checkRateLimit, getClientFingerprint } from "@/lib/server/rate-limit";
+import {
+  checkRateLimit,
+  getRateLimitKey,
+  getSupportFingerprint,
+} from "@/lib/server/rate-limit";
+import { TRACKING_CODE_REGEX } from "@/lib/validations/report";
 
 export async function POST(
   request: Request,
@@ -9,13 +14,12 @@ export async function POST(
 ) {
   if (!isSupabaseAdminConfigured()) {
     return NextResponse.json(
-      { error: "Database Supabase belum dikonfigurasi." },
+      { error: "Layanan dukungan sedang tidak tersedia." },
       { status: 503 },
     );
   }
 
-  const fingerprint = getClientFingerprint(request);
-  const rate = checkRateLimit(`support:${fingerprint}`, 10);
+  const rate = checkRateLimit(getRateLimitKey("support", request), 10);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Terlalu banyak permintaan dukungan. Coba sebentar lagi." },
@@ -27,71 +31,65 @@ export async function POST(
   }
 
   const { code } = await context.params;
-  const trackingCode = decodeURIComponent(code).trim().toUpperCase();
-  if (!trackingCode) {
+  let trackingCode = "";
+  try {
+    trackingCode = decodeURIComponent(code).trim().toUpperCase();
+  } catch {
     return NextResponse.json(
       { error: "Kode tracking tidak valid." },
       { status: 400 },
     );
   }
 
-  const admin = createAdminClient();
-  const { data: ticket, error: ticketErr } = await admin
-    .from("tickets")
-    .select("id, status, support_count, urgency_score")
-    .eq("tracking_code", trackingCode)
-    .maybeSingle();
-
-  if (
-    ticketErr ||
-    !ticket ||
-    ticket.status === "COMPLETED" ||
-    ticket.status === "REJECTED"
-  ) {
+  if (!TRACKING_CODE_REGEX.test(trackingCode)) {
     return NextResponse.json(
-      { error: "Laporan aktif tidak ditemukan." },
+      { error: "Format kode tracking tidak valid." },
+      { status: 400 },
+    );
+  }
+
+  const admin = createAdminClient();
+  const { data: rows, error } = await admin.rpc("support_ticket_atomic", {
+    p_tracking_code: trackingCode,
+    p_fingerprint: getSupportFingerprint(request),
+  });
+
+  if (error || !Array.isArray(rows) || rows.length === 0) {
+    return NextResponse.json(
+      { error: "Gagal mencatat dukungan laporan." },
+      { status: 500 },
+    );
+  }
+
+  const result = rows[0] as {
+    result_status: string;
+    support_count: number;
+    urgency_score: number;
+  };
+
+  if (result.result_status === "NOT_FOUND") {
+    return NextResponse.json(
+      { error: "Laporan tidak ditemukan." },
       { status: 404 },
     );
   }
 
-  const { error: supportErr } = await admin.from("ticket_supports").insert({
-    ticket_id: ticket.id,
-    fingerprint,
-  });
-
-  if (supportErr) {
-    if (supportErr.code === "23505") {
-      return NextResponse.json(
-        { error: "Anda sudah mendukung laporan ini.", alreadySupported: true },
-        { status: 409 },
-      );
-    }
+  if (result.result_status === "CLOSED") {
     return NextResponse.json(
-      { error: "Gagal mencatat dukungan." },
-      { status: 500 },
+      { error: "Laporan sudah selesai atau ditutup dan tidak dapat didukung lagi." },
+      { status: 409 },
     );
   }
 
-  const nextSupport = ticket.support_count + 1;
-  const nextUrgency = Math.min(100, ticket.urgency_score + 2);
-
-  const { error: updateErr } = await admin
-    .from("tickets")
-    .update({
-      support_count: nextSupport,
-      urgency_score: nextUrgency,
-    })
-    .eq("id", ticket.id);
-
-  if (updateErr) {
+  if (result.result_status === "ALREADY_SUPPORTED") {
     return NextResponse.json(
-      { error: "Gagal memperbarui jumlah dukungan." },
-      { status: 500 },
+      { error: "Anda sudah mendukung laporan ini.", alreadySupported: true },
+      { status: 409 },
     );
   }
 
   return NextResponse.json({
-    supportCount: nextSupport,
-    urgencyScore: nextUrgency,
+    supportCount: result.support_count,
+    urgencyScore: result.urgency_score,
   });
 }
