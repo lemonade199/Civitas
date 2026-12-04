@@ -50,16 +50,19 @@ export function TrackDetailView({
   const [supporting, setSupporting] = useState(false);
   const [supportError, setSupportError] = useState<string | null>(null);
 
+  const isClosed =
+    ticket.status === "COMPLETED" || ticket.status === "REJECTED";
+  const isRejected = ticket.status === "REJECTED";
+
   useEffect(() => {
+    if (isClosed) return;
     const id = setInterval(() => {
       setNowMs(Date.now());
     }, 30_000);
     return () => clearInterval(id);
-  }, []);
+  }, [isClosed]);
 
   const sla = getSlaMetrics(ticket, nowMs);
-  const isClosed =
-    ticket.status === "COMPLETED" || ticket.status === "REJECTED";
 
   const stepProgress =
     ticket.status === "NEW"
@@ -68,7 +71,9 @@ export function TrackDetailView({
         ? 50
         : ticket.status === "IN_PROGRESS"
           ? 75
-          : 100;
+          : ticket.status === "COMPLETED"
+            ? 100
+            : 0;
 
   const formattedDeadline = formatWibDateTime(ticket.slaDeadline);
 
@@ -132,18 +137,23 @@ export function TrackDetailView({
               <StatusBadge status={ticket.status} />
               <PriorityBadge priority={ticket.priority} />
               <SlaBadge ticket={ticket} nowMs={nowMs} />
-              {(ticket.isEscalated || sla.isOverdue) && (
+              {(ticket.isEscalated || (!isClosed && sla.isOverdue)) && (
                 <Badge variant="overdue">
                   <AlertTriangle className="h-3 w-3" />
                   {ticket.isEscalated ? "Terlambat / Escalated" : "Melewati SLA"}
                 </Badge>
               )}
             </div>
-            <div className="flex flex-col items-end gap-1">
+            <div className="flex flex-col items-start sm:items-end gap-1">
               <Button
                 variant={supported ? "secondary" : "accent"}
                 size="sm"
                 disabled={supporting || supported || isClosed}
+                title={
+                  isClosed
+                    ? "Laporan sudah ditutup sehingga tidak dapat didukung lagi."
+                    : undefined
+                }
                 onClick={handleSupport}
               >
                 {supporting ? (
@@ -151,8 +161,12 @@ export function TrackDetailView({
                 ) : (
                   <ThumbsUp className="h-4 w-4" />
                 )}
-                {supported ? "Didukung" : "Dukung Laporan Serupa"} ({supportCount}
-                )
+                {supported
+                  ? "Didukung"
+                  : isClosed
+                    ? "Dukungan Ditutup"
+                    : "Dukung Laporan Serupa"}{" "}
+                ({supportCount})
               </Button>
               {supportError && (
                 <span role="alert" className="text-[11px] text-destructive">
@@ -212,7 +226,9 @@ export function TrackDetailView({
           <div className="space-y-1.5">
             <div className="flex justify-between text-xs">
               <span className="font-medium text-muted-foreground">
-                Progress Penanganan ({stepProgress}%)
+                {isRejected
+                  ? "Laporan Ditolak"
+                  : `Progress Penanganan (${stepProgress}%)`}
               </span>
               <span className="font-mono text-muted-foreground">
                 Utilisasi SLA: {sla.utilizationPct}%
@@ -227,7 +243,9 @@ export function TrackDetailView({
               className="h-2.5 w-full overflow-hidden rounded-full bg-muted"
             >
               <div
-                className="h-full rounded-full bg-accent transition-all"
+                className={`h-full rounded-full transition-all ${
+                  isRejected ? "bg-muted-foreground/30" : "bg-accent"
+                }`}
                 style={{ width: `${Math.min(100, stepProgress)}%` }}
               />
             </div>
@@ -339,9 +357,16 @@ export function TrackDetailView({
                             href={ev.signedUrl}
                             target="_blank"
                             rel="noopener noreferrer"
+                            aria-label={
+                              ev.mimeType === "application/pdf"
+                                ? `Unduh ${ev.fileName}`
+                                : `Buka ${ev.fileName}`
+                            }
                             className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline"
                           >
-                            Buka
+                            {ev.mimeType === "application/pdf"
+                              ? "Unduh"
+                              : "Buka"}
                             <ExternalLink className="h-3 w-3" />
                           </a>
                         )}
@@ -361,8 +386,8 @@ export function TrackDetailView({
 
               {privateEvidenceCount > 0 && (
                 <p className="rounded bg-muted p-2.5 text-xs text-muted-foreground">
-                  {privateEvidenceCount} lampiran bukti awal pelapor tersimpan
-                  secara privat untuk verifikasi petugas yang berwenang.
+                  {privateEvidenceCount} lampiran bukti tersimpan secara privat
+                  untuk verifikasi petugas yang berwenang.
                 </p>
               )}
             </CardContent>

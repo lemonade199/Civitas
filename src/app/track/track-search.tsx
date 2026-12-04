@@ -55,7 +55,7 @@ export function TrackSearch({
   );
   const myReports = storedMyReports ? storedMyReports.split(",") : [];
 
-  const handleSearch = async (e: React.FormEvent) => {
+  const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (loading) return;
     const clean = code.trim().toUpperCase();
@@ -78,32 +78,7 @@ export function TrackSearch({
 
     setLoading(true);
     setSearchError(null);
-
-    try {
-      const res = await fetch(`/api/reports/${encodeURIComponent(clean)}`, {
-        cache: "no-store",
-      });
-      if (res.ok) {
-        router.push(`/track/${encodeURIComponent(clean)}`);
-        return;
-      }
-
-      const body = (await res.json().catch(() => null)) as {
-        error?: string;
-      } | null;
-
-      if (res.status === 404) {
-        setSearchError(`Laporan dengan kode "${clean}" tidak ditemukan.`);
-      } else {
-        setSearchError(
-          body?.error ?? "Gagal memeriksa kode tracking. Coba lagi.",
-        );
-      }
-    } catch {
-      setSearchError("Terjadi gangguan koneksi saat mencari laporan.");
-    } finally {
-      setLoading(false);
-    }
+    router.push(`/track/${encodeURIComponent(clean)}`);
   };
 
   return (

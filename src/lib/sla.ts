@@ -44,7 +44,7 @@ export function getSlaMetrics(
       : new Date(ticket.updatedAt).getTime();
     const elapsedMs = Math.max(endMs - createdMs, 0);
     const utilizationPct = Math.round((elapsedMs / totalMs) * 100);
-    const isLate = endMs > deadlineMs;
+    const isLate = ticket.status === "COMPLETED" && endMs > deadlineMs;
     const health: SlaHealth = isLate ? "COMPLETED_LATE" : "COMPLETED_ONTIME";
     return {
       health,

@@ -83,7 +83,7 @@ export function OfficerTicketDetailView({
   // Evidence upload state
   const evidenceInputRef = useRef<HTMLInputElement>(null);
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
-  const [evidencePublic, setEvidencePublic] = useState(true);
+  const [evidencePublic, setEvidencePublic] = useState(false);
   const [evidenceNote, setEvidenceNote] = useState("");
 
   // Transfer modal state
@@ -99,6 +99,7 @@ export function OfficerTicketDetailView({
   const [completeOpen, setCompleteOpen] = useState(false);
   const [completionNote, setCompletionNote] = useState("");
   const [completionFile, setCompletionFile] = useState<File | null>(null);
+  const [completionFilePublic, setCompletionFilePublic] = useState(false);
   const [completionUploadedFileKey, setCompletionUploadedFileKey] = useState<
     string | null
   >(null);
@@ -261,7 +262,7 @@ export function OfficerTicketDetailView({
       if (completionUploadedFileKey !== fileKey) {
         const uploaded = await uploadEvidenceFile(
           completionFile,
-          true,
+          completionFilePublic,
           "Bukti penyelesaian lapangan",
         );
         if (!uploaded) return;
@@ -679,10 +680,14 @@ export function OfficerTicketDetailView({
             <CardContent>
               <form onSubmit={handleAddNote} className="space-y-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium">
+                  <label
+                    htmlFor="officer-public-note"
+                    className="mb-1 block text-xs font-medium"
+                  >
                     Catatan Publik (Terlihat Warga)
                   </label>
                   <textarea
+                    id="officer-public-note"
                     rows={2}
                     value={publicNote}
                     onChange={(e) => setPublicNote(e.target.value)}
@@ -692,10 +697,14 @@ export function OfficerTicketDetailView({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium">
+                  <label
+                    htmlFor="officer-internal-note"
+                    className="mb-1 block text-xs font-medium"
+                  >
                     Catatan Internal (Khusus Staf)
                   </label>
                   <textarea
+                    id="officer-internal-note"
                     rows={2}
                     value={internalNote}
                     onChange={(e) => setInternalNote(e.target.value)}
@@ -748,10 +757,14 @@ export function OfficerTicketDetailView({
               </span>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium">
+              <label
+                htmlFor="officer-transfer-agency"
+                className="mb-1 block text-xs font-medium"
+              >
                 Instansi Tujuan
               </label>
               <select
+                id="officer-transfer-agency"
                 value={targetAgencyId}
                 onChange={(e) => setTargetAgencyId(e.target.value)}
                 className="h-10 w-full rounded-md border bg-card px-3 text-sm"
@@ -764,10 +777,14 @@ export function OfficerTicketDetailView({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium">
+              <label
+                htmlFor="officer-transfer-reason"
+                className="mb-1 block text-xs font-medium"
+              >
                 Alasan Pengalihan <span className="text-destructive">*</span>
               </label>
               <Input
+                id="officer-transfer-reason"
                 value={transferReason}
                 onChange={(e) => setTransferReason(e.target.value)}
                 placeholder="Wajib diisi (min. 5 karakter)"
@@ -775,10 +792,14 @@ export function OfficerTicketDetailView({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium">
+              <label
+                htmlFor="officer-transfer-note"
+                className="mb-1 block text-xs font-medium"
+              >
                 Catatan Publik Tambahan (Opsional)
               </label>
               <Input
+                id="officer-transfer-note"
                 value={transferNote}
                 onChange={(e) => setTransferNote(e.target.value)}
                 placeholder="Catatan koordinasi..."
@@ -829,10 +850,14 @@ export function OfficerTicketDetailView({
               </div>
             )}
             <div>
-              <label className="mb-1 block text-xs font-medium">
+              <label
+                htmlFor="officer-completion-note"
+                className="mb-1 block text-xs font-medium"
+              >
                 Catatan Penyelesaian <span className="text-destructive">*</span>
               </label>
               <textarea
+                id="officer-completion-note"
                 rows={3}
                 value={completionNote}
                 onChange={(e) => setCompletionNote(e.target.value)}
@@ -842,10 +867,14 @@ export function OfficerTicketDetailView({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium">
+              <label
+                htmlFor="officer-completion-file"
+                className="mb-1 block text-xs font-medium"
+              >
                 Bukti Penyelesaian (Opsional, JPG/PNG/WebP/PDF maks. 4 MB)
               </label>
               <input
+                id="officer-completion-file"
                 ref={completionInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp,application/pdf"
@@ -855,6 +884,18 @@ export function OfficerTicketDetailView({
                 }}
                 className="block w-full text-xs"
               />
+              {completionFile && (
+                <label className="mt-2 inline-flex items-center gap-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={completionFilePublic}
+                    onChange={(e) =>
+                      setCompletionFilePublic(e.target.checked)
+                    }
+                  />
+                  <span>Tampilkan bukti ini di halaman tracking publik</span>
+                </label>
+              )}
             </div>
           </div>
           <DialogFooter>

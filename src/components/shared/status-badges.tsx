@@ -48,6 +48,14 @@ export function SlaBadge({
   nowMs?: number;
 }) {
   const sla = getSlaMetrics(ticket, nowMs);
+  if (ticket.status === "REJECTED") {
+    return (
+      <Badge variant="secondary" className="font-mono text-[11px]">
+        <Clock className="h-3 w-3" />
+        {sla.countdownText}
+      </Badge>
+    );
+  }
   const variant = getSlaBadgeVariant(sla.health);
   const Icon =
     sla.health === "OVERDUE" || sla.health === "COMPLETED_LATE"

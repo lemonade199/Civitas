@@ -19,9 +19,16 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ArrowRight, Clock, Inbox, Info } from "lucide-react";
+import { AlertCircle, ArrowRight, Clock, Inbox, Info } from "lucide-react";
 
 const PRIORITY_WEIGHT = { EMERGENCY: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
+const WORKFLOW_STATUS_ORDER = {
+  NEW: 1,
+  ACCEPTED: 2,
+  IN_PROGRESS: 3,
+  COMPLETED: 4,
+  REJECTED: 5,
+};
 
 export function OfficerDashboardView({ data }: { data: OfficerDashboardData }) {
   const [sortBy, setSortBy] = useState<"PRIORITY" | "SLA" | "DATE" | "STATUS">(
@@ -56,7 +63,7 @@ export function OfficerDashboardView({ data }: { data: OfficerDashboardData }) {
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
       }
-      return a.status.localeCompare(b.status);
+      return WORKFLOW_STATUS_ORDER[a.status] - WORKFLOW_STATUS_ORDER[b.status];
     });
   }, [data.tickets, sortBy, nowMs]);
 
@@ -95,6 +102,18 @@ export function OfficerDashboardView({ data }: { data: OfficerDashboardData }) {
           <span>
             Layanan database belum aktif di lingkungan ini. Data tiket akan
             tampil setelah konfigurasi backend tersedia.
+          </span>
+        </div>
+      )}
+
+      {data.loadError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-lg border border-destructive/40 bg-destructive/10 p-3.5 text-xs text-destructive"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            Gagal memuat daftar tiket dari server. Silakan muat ulang halaman.
           </span>
         </div>
       )}

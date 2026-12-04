@@ -61,14 +61,17 @@ export default async function TrackDetailPage({
             ? "Gagal Memuat Laporan"
             : "Laporan Tidak Ditemukan";
 
+    const safeDisplayCode =
+      result.code.length > 40 ? `${result.code.slice(0, 40)}…` : result.code;
+
     const description =
       result.status === "unconfigured"
         ? "Layanan pelacakan database belum aktif di lingkungan ini. Silakan kembali ke halaman pencarian atau coba portal Demo."
         : result.status === "invalid_code"
-          ? `Kode "${result.code}" tidak sesuai format standar (contoh: CIV-2026-ABC234).`
+          ? `Kode "${safeDisplayCode}" tidak sesuai format standar (contoh: CIV-2026-ABC234).`
           : result.status === "error"
             ? "Terjadi kesalahan saat mengambil data laporan dari server. Silakan coba beberapa saat lagi."
-            : `Kode tracking ${result.code} tidak terdaftar di sistem.`;
+            : `Kode tracking ${safeDisplayCode} tidak terdaftar di sistem.`;
 
     return (
       <div className="mx-auto max-w-2xl px-4 py-12">
@@ -83,7 +86,7 @@ export default async function TrackDetailPage({
             >
               {title}
             </h1>
-            <CardDescription>{description}</CardDescription>
+            <CardDescription className="break-all">{description}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-3">
             <Button asChild>

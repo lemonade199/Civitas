@@ -20,13 +20,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Info, Search } from "lucide-react";
+import { AlertCircle, Info, Search } from "lucide-react";
 
 const PAGE_SIZE = 8;
 
 interface OfficerTicketsViewProps {
   data: {
     configured: boolean;
+    loadError: boolean;
     agencyName: string;
     fetchedAtMs: number;
     tickets: OfficerTicketRow[];
@@ -140,6 +141,18 @@ export function OfficerTicketsView({
         </div>
       )}
 
+      {data.loadError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-lg border border-destructive/40 bg-destructive/10 p-3.5 text-xs text-destructive"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            Gagal memuat daftar tiket dari server. Silakan muat ulang halaman.
+          </span>
+        </div>
+      )}
+
       <Card>
         <CardContent className="grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-6">
           <div className="relative sm:col-span-2">
@@ -233,11 +246,12 @@ export function OfficerTicketsView({
           </CardTitle>
           <select
             value={sortBy}
-            onChange={(e) =>
+            onChange={(e) => {
               setSortBy(
                 e.target.value as "DATE_DESC" | "SLA_ASC" | "URGENCY_DESC",
-              )
-            }
+              );
+              setPage(1);
+            }}
             className="h-8 rounded-md border bg-card px-2 text-xs"
             aria-label="Urutkan daftar tiket"
           >

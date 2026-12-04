@@ -29,6 +29,7 @@ import { isSameOriginRequest } from "../src/lib/server/origin.ts";
 import {
   formatWibDateTime,
   mapPublicTicketEvents,
+  maskLocationToKelurahan,
   sanitizeTrackingCodeParam,
 } from "../src/lib/public-tracking.ts";
 import { getSlaMetrics, type SlaTicketInput } from "../src/lib/sla.ts";
@@ -735,5 +736,39 @@ assert.equal(
   }).success,
   false,
 );
+
+// 15. S3-07 & S3-08: maskLocationToKelurahan, private EVIDENCE_ADDED filter, REJECTED past-deadline SLA
+assert.equal(
+  maskLocationToKelurahan("Jl. Pemuda No. 5, Kel. Sekayu, RT/RW 01/02"),
+  "Kel. Sekayu",
+);
+const filteredEvidenceEvents = mapPublicTicketEvents([
+  {
+    id: "ev-priv",
+    event_type: "EVIDENCE_ADDED",
+    public_note: null,
+    new_value: { is_public: false },
+    created_at: "2026-12-03T01:00:00.000Z",
+    profiles: { role: "OFFICER" },
+  },
+  {
+    id: "ev-pub",
+    event_type: "EVIDENCE_ADDED",
+    public_note: "Foto perbaikan",
+    new_value: { is_public: true },
+    created_at: "2026-12-03T02:00:00.000Z",
+    profiles: { role: "OFFICER" },
+  },
+]);
+assert.equal(filteredEvidenceEvents.length, 1);
+assert.equal(filteredEvidenceEvents[0].id, "ev-pub");
+
+const rejectedLateSla = getSlaMetrics({
+  ...baseSlaTicket,
+  status: "REJECTED",
+  completedAt: "2026-12-03T10:00:00.000Z",
+});
+assert.equal(rejectedLateSla.isOverdue, false);
+assert.equal(rejectedLateSla.countdownText, "Laporan ditolak");
 
 console.log("Sprint 2 checks passed");
