@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
+import { maskLocationToKelurahan } from "@/lib/public-tracking";
 import { isSameOriginRequest } from "@/lib/server/origin";
 import { checkRateLimit, getRateLimitKey } from "@/lib/server/rate-limit";
 import { classifyReport, scoreSimilarTickets } from "@/lib/server/triage";
@@ -151,19 +152,16 @@ export async function POST(request: Request) {
         )
       : [];
 
-  const similar = rawSimilar.map((item) => {
-    const kelMatch = item.locationText.match(/Kel\.\s*[^,]+/i);
-    return {
-      trackingCode: item.trackingCode,
-      title: item.title,
-      category: item.category,
-      locationText: kelMatch ? kelMatch[0].trim() : item.locationText,
-      status: item.status,
-      priority: item.priority,
-      supportCount: item.supportCount,
-      createdAt: item.createdAt,
-    };
-  });
+  const similar = rawSimilar.map((item) => ({
+    trackingCode: item.trackingCode,
+    title: item.title,
+    category: item.category,
+    locationText: maskLocationToKelurahan(item.locationText),
+    status: item.status,
+    priority: item.priority,
+    supportCount: item.supportCount,
+    createdAt: item.createdAt,
+  }));
 
   return NextResponse.json({
     configured: true,

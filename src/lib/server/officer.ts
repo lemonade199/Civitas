@@ -42,6 +42,7 @@ export interface OfficerTicketRow {
 
 export interface OfficerDashboardData {
   configured: boolean;
+  loadError: boolean;
   agencyName: string;
   fetchedAtMs: number;
   stats: {
@@ -249,9 +250,11 @@ function buildSevenDayTrend(
 
 async function fetchScopedTickets(
   staff: AuthenticatedStaff,
-): Promise<OfficerTicketRow[] | null> {
+): Promise<{ tickets: OfficerTicketRow[]; loadError: boolean } | null> {
   if (!isSupabaseAdminConfigured()) return null;
-  if (staff.role !== "ADMIN" && !staff.agencyId) return [];
+  if (staff.role !== "ADMIN" && !staff.agencyId) {
+    return { tickets: [], loadError: false };
+  }
 
   const admin = createAdminClient();
   let query = admin
@@ -267,22 +270,25 @@ async function fetchScopedTickets(
   }
 
   const { data, error } = await query.returns<RawTicketJoinRow[]>();
-  if (error || !data) return [];
-  return data.map(mapTicketRow);
+  if (error || !data) {
+    return { tickets: [], loadError: true };
+  }
+  return { tickets: data.map(mapTicketRow), loadError: false };
 }
 
 export async function getOfficerDashboardData(
   staff: AuthenticatedStaff,
 ): Promise<OfficerDashboardData> {
   const fetchedAtMs = Date.now();
-  const rows = await fetchScopedTickets(staff);
+  const scoped = await fetchScopedTickets(staff);
   const agencyName =
     staff.agencyName ??
     (staff.role === "ADMIN" ? "Semua Instansi" : "Instansi");
 
-  if (rows === null) {
+  if (scoped === null) {
     return {
       configured: false,
+      loadError: false,
       agencyName,
       fetchedAtMs,
       stats: {
@@ -299,6 +305,8 @@ export async function getOfficerDashboardData(
       trend: buildSevenDayTrend([], fetchedAtMs),
     };
   }
+
+  const rows = scoped.tickets;
 
   let baru = 0;
   let diterima = 0;
@@ -339,6 +347,7 @@ export async function getOfficerDashboardData(
 
   return {
     configured: true,
+    loadError: scoped.loadError,
     agencyName,
     fetchedAtMs,
     stats: {
@@ -358,19 +367,21 @@ export async function getOfficerDashboardData(
 
 export async function getOfficerTicketsList(staff: AuthenticatedStaff): Promise<{
   configured: boolean;
+  loadError: boolean;
   agencyName: string;
   fetchedAtMs: number;
   tickets: OfficerTicketRow[];
 }> {
   const fetchedAtMs = Date.now();
-  const rows = await fetchScopedTickets(staff);
+  const scoped = await fetchScopedTickets(staff);
   return {
-    configured: rows !== null,
+    configured: scoped !== null,
+    loadError: scoped?.loadError ?? false,
     agencyName:
       staff.agencyName ??
       (staff.role === "ADMIN" ? "Semua Instansi" : "Instansi"),
     fetchedAtMs,
-    tickets: rows ?? [],
+    tickets: scoped?.tickets ?? [],
   };
 }
 
@@ -463,10 +474,11 @@ export async function getOfficerTicketDetail(
       .maybeSingle<{ sequence_number: number; current_hash: string }>(),
     admin
       .from("agencies")
-      .select("id, name, code")
-      .eq("is_active", true)
+      .select("id, name, code, is_active")
       .order("name", { ascending: true })
-      .returns<Array<{ id: string; name: string; code: string }>>(),
+      .returns<
+        Array<{ id: string; name: string; code: string; is_active: boolean }>
+      >(),
   ]);
 
   if (eventsRes.error || evidenceRes.error || transfersRes.error) {
@@ -517,10 +529,19 @@ export async function getOfficerTicketDetail(
         ? "Pelapor"
         : "Sistem";
 
+    let eventLabel = getEventTypeLabel(row.event_type);
+    if (row.event_type === "NOTE_ADDED") {
+      if (!row.public_note?.trim() && row.internal_note?.trim()) {
+        eventLabel = "Catatan Internal";
+      } else if (row.public_note?.trim() && row.internal_note?.trim()) {
+        eventLabel = "Catatan Publik & Internal";
+      }
+    }
+
     return {
       id: row.id,
       eventType: row.event_type,
-      eventLabel: getEventTypeLabel(row.event_type),
+      eventLabel,
       publicNote: row.public_note,
       internalNote: row.internal_note,
       actorLabel,
@@ -560,7 +581,9 @@ export async function getOfficerTicketDetail(
         latestSequence: auditLatestRes.data?.sequence_number ?? 0,
         latestHashPrefix: latestHash ? latestHash.slice(0, 12) : null,
       },
-      agencies: agenciesRes.data ?? [],
+      agencies: (agenciesRes.data ?? [])
+        .filter((a) => a.is_active)
+        .map(({ id, name, code }) => ({ id, name, code })),
     },
   };
 }
@@ -568,8 +591,9 @@ export async function getOfficerTicketDetail(
 export async function getOfficerProfileSummary(
   staff: AuthenticatedStaff,
 ): Promise<{ total: number; active: number; completed: number }> {
-  const rows = await fetchScopedTickets(staff);
-  if (!rows) return { total: 0, active: 0, completed: 0 };
+  const scoped = await fetchScopedTickets(staff);
+  if (!scoped) return { total: 0, active: 0, completed: 0 };
+  const rows = scoped.tickets;
   const completed = rows.filter((t) => t.status === "COMPLETED").length;
   const active = rows.filter(
     (t) =>

@@ -4,6 +4,7 @@ import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { scoreSimilarTickets } from "@/lib/server/triage";
 import {
   mapPublicTicketEvents,
+  maskLocationToKelurahan,
   sanitizeTrackingCodeParam,
   type PublicTicketDetail,
   type PublicTicketEvidence,
@@ -32,19 +33,14 @@ interface PublicTicketRow {
   location_text: string;
   priority: TicketPriority;
   status: TicketStatus;
-  triage_reason: string | null;
-  matched_keywords: string[] | null;
-  sla_duration_minutes: number;
   sla_deadline: string;
   is_escalated: boolean;
-  escalated_at: string | null;
-  escalation_reason: string | null;
   transfer_count: number;
   support_count: number;
   completed_at: string | null;
   created_at: string;
   updated_at: string;
-  agencies: { name: string; code: string } | { name: string; code: string }[] | null;
+  agencies: { name: string } | { name: string }[] | null;
 }
 
 interface PublicEvidenceRow {
@@ -92,7 +88,7 @@ export async function getPublicTicketByCode(
   const { data: ticketRow, error: ticketError } = await admin
     .from("tickets")
     .select(
-      "id, tracking_code, title, description, category, location_text, priority, status, triage_reason, matched_keywords, sla_duration_minutes, sla_deadline, is_escalated, escalated_at, escalation_reason, transfer_count, support_count, completed_at, created_at, updated_at, agencies(name, code)",
+      "id, tracking_code, title, description, category, location_text, priority, status, sla_deadline, is_escalated, transfer_count, support_count, completed_at, created_at, updated_at, agencies(name)",
     )
     .eq("tracking_code", code)
     .maybeSingle<PublicTicketRow>();
@@ -115,7 +111,7 @@ export async function getPublicTicketByCode(
   ] = await Promise.all([
     admin
       .from("ticket_events")
-      .select("id, event_type, public_note, created_at, profiles(role)")
+      .select("id, event_type, public_note, new_value, created_at, profiles(role)")
       .eq("ticket_id", ticketRow.id)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
@@ -216,7 +212,7 @@ export async function getPublicTicketByCode(
     trackingCode: item.trackingCode,
     title: item.title,
     category: item.category,
-    locationText: item.locationText,
+    locationText: maskLocationToKelurahan(item.locationText),
     status: item.status,
     priority: item.priority,
     supportCount: item.supportCount,
@@ -237,15 +233,9 @@ export async function getPublicTicketByCode(
         locationText: ticketRow.location_text,
         priority: ticketRow.priority,
         status: ticketRow.status,
-        triageReason: ticketRow.triage_reason,
-        matchedKeywords: ticketRow.matched_keywords ?? [],
         agencyName: agency?.name ?? "-",
-        agencyCode: agency?.code ?? "-",
-        slaDurationMinutes: ticketRow.sla_duration_minutes,
         slaDeadline: ticketRow.sla_deadline,
         isEscalated: ticketRow.is_escalated,
-        escalatedAt: ticketRow.escalated_at,
-        escalationReason: ticketRow.escalation_reason,
         transferCount: ticketRow.transfer_count,
         supportCount: ticketRow.support_count,
         completedAt: ticketRow.completed_at,

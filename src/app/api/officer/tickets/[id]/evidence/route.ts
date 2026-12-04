@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getCurrentStaff } from "@/lib/auth/session";
 import { isSameOriginRequest } from "@/lib/server/origin";
+import { checkRateLimit } from "@/lib/server/rate-limit";
 import {
   authorizeOfficerTicket,
   runWithAuditChainRetry,
@@ -9,6 +10,7 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import {
+  MAX_EVIDENCE_FILE_SIZE_BYTES,
   buildSafeStoredFileName,
   detectEvidenceMimeFromBytes,
   validateEvidenceFile,
@@ -35,8 +37,19 @@ export async function POST(
   if (!staff) {
     return NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 });
   }
-  if (!staff.isActive || (staff.role === "OFFICER" && !staff.agencyId)) {
+  if (!staff.isActive || (staff.role !== "ADMIN" && !staff.agencyId)) {
     return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
+  }
+
+  const rate = checkRateLimit(`officer:evidence:${staff.id}`, 10);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Terlalu banyak unggahan bukti. Coba sebentar lagi." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rate.retryAfterSeconds) },
+      },
+    );
   }
 
   const contentLengthHeader = request.headers.get("content-length");
@@ -84,13 +97,25 @@ export async function POST(
     );
   }
 
-  const fileErr = validateEvidenceFile({
-    name: file.name,
-    type: file.type,
-    size: file.size,
-  });
-  if (fileErr) {
-    return NextResponse.json({ error: fileErr }, { status: 400 });
+  if (file.type) {
+    const fileErr = validateEvidenceFile({
+      name: file.name,
+      type: file.type,
+      size: file.size,
+    });
+    if (fileErr) {
+      return NextResponse.json({ error: fileErr }, { status: 400 });
+    }
+  } else if (file.size <= 0) {
+    return NextResponse.json(
+      { error: `File "${file.name}" kosong.` },
+      { status: 400 },
+    );
+  } else if (file.size > MAX_EVIDENCE_FILE_SIZE_BYTES) {
+    return NextResponse.json(
+      { error: `Ukuran file "${file.name}" melebihi batas 4 MB.` },
+      { status: 400 },
+    );
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
@@ -105,7 +130,7 @@ export async function POST(
   }
 
   const isPublicRaw = formData.get("isPublic");
-  const isPublic = isPublicRaw !== "false";
+  const isPublic = isPublicRaw === "true";
   const publicNoteRaw = formData.get("publicNote");
   const publicNote =
     typeof publicNoteRaw === "string"
@@ -115,6 +140,25 @@ export async function POST(
   const safeName = buildSafeStoredFileName(file.name, detected.ext);
   const storagePath = `${authz.ticket.id}/${randomUUID()}-${safeName}`;
   const admin = createAdminClient();
+
+  const { count: existingCount, error: countErr } = await admin
+    .from("ticket_evidence")
+    .select("id", { count: "exact", head: true })
+    .eq("ticket_id", authz.ticket.id)
+    .eq("kind", "COMPLETION");
+
+  if (countErr) {
+    return NextResponse.json(
+      { error: "Gagal memeriksa batas lampiran bukti." },
+      { status: 500 },
+    );
+  }
+  if ((existingCount ?? 0) >= 10) {
+    return NextResponse.json(
+      { error: "Maksimal 10 bukti penyelesaian per tiket." },
+      { status: 400 },
+    );
+  }
 
   const { error: uploadErr } = await admin.storage
     .from("ticket-evidence")

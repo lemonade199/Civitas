@@ -46,15 +46,9 @@ export interface PublicTicketDetail {
     locationText: string;
     priority: TicketPriority;
     status: TicketStatus;
-    triageReason: string | null;
-    matchedKeywords: string[];
     agencyName: string;
-    agencyCode: string;
-    slaDurationMinutes: number;
     slaDeadline: string;
     isEscalated: boolean;
-    escalatedAt: string | null;
-    escalationReason: string | null;
     transferCount: number;
     supportCount: number;
     completedAt: string | null;
@@ -76,8 +70,14 @@ export interface RawPublicEventRow {
   id: string;
   event_type: string;
   public_note: string | null;
+  new_value?: Record<string, unknown> | null;
   created_at: string;
   profiles: { role: UserRole } | { role: UserRole }[] | null;
+}
+
+export function maskLocationToKelurahan(locationText: string): string {
+  const kelMatch = locationText.match(/Kel\.\s*[^,]+/i);
+  return kelMatch ? kelMatch[0].trim() : locationText;
 }
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
@@ -130,6 +130,12 @@ export function mapPublicTicketEvents(
   for (const row of rows) {
     const note = row.public_note?.trim() ? row.public_note.trim() : null;
     if (row.event_type === "NOTE_ADDED" && !note) {
+      continue;
+    }
+    if (
+      row.event_type === "EVIDENCE_ADDED" &&
+      row.new_value?.is_public === false
+    ) {
       continue;
     }
 
