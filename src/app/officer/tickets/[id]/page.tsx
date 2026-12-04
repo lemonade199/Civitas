@@ -57,6 +57,7 @@ export default async function OfficerTicketDetailPage({
 
   return (
     <OfficerTicketDetailView
+      key={`${result.detail.ticket.id}:${result.detail.ticket.status}:${result.detail.ticket.agencyId}`}
       detail={result.detail}
       initialNowMs={result.fetchedAtMs}
       staffRole={staff.role}

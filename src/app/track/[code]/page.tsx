@@ -100,6 +100,7 @@ export default async function TrackDetailPage({
 
   return (
     <TrackDetailView
+      key={result.detail.ticket.trackingCode}
       detail={result.detail}
       initialNowMs={result.fetchedAtMs}
     />

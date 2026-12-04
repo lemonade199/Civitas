@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatWibDateTime } from "@/lib/public-tracking";
 import { STATUS_LABELS, getSlaMetrics } from "@/lib/sla";
 import type { OfficerTicketDetail } from "@/lib/server/officer";
+import { ALLOWED_OFFICER_TRANSITIONS } from "@/lib/validations/officer";
 import { validateEvidenceFile } from "@/lib/validations/report";
 import {
   PriorityBadge,
@@ -61,13 +62,17 @@ export function OfficerTicketDetailView({
     detail;
   const otherAgencies = agencies.filter((a) => a.id !== ticket.agencyId);
 
+  const statusOptions = ALLOWED_OFFICER_TRANSITIONS[ticket.status].filter(
+    (s) => s !== "COMPLETED",
+  );
+
   const [nowMs, setNowMs] = useState(initialNowMs);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Status update state
   const [nextStatus, setNextStatus] = useState<TicketStatus>(
-    ticket.status === "NEW" ? "ACCEPTED" : "IN_PROGRESS",
+    statusOptions[0] ?? "REJECTED",
   );
   const [rejectReason, setRejectReason] = useState("");
 
@@ -76,6 +81,7 @@ export function OfficerTicketDetailView({
   const [internalNote, setInternalNote] = useState("");
 
   // Evidence upload state
+  const evidenceInputRef = useRef<HTMLInputElement>(null);
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
   const [evidencePublic, setEvidencePublic] = useState(true);
   const [evidenceNote, setEvidenceNote] = useState("");
@@ -89,9 +95,13 @@ export function OfficerTicketDetailView({
   const [transferNote, setTransferNote] = useState("");
 
   // Completion modal state
+  const completionInputRef = useRef<HTMLInputElement>(null);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [completionNote, setCompletionNote] = useState("");
   const [completionFile, setCompletionFile] = useState<File | null>(null);
+  const [completionUploadedFileKey, setCompletionUploadedFileKey] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 30_000);
@@ -219,6 +229,7 @@ export function OfficerTicketDetailView({
     if (ok) {
       setEvidenceFile(null);
       setEvidenceNote("");
+      if (evidenceInputRef.current) evidenceInputRef.current.value = "";
       router.refresh();
     }
   };
@@ -234,8 +245,9 @@ export function OfficerTicketDetailView({
       setTransferOpen(false);
       setTransferReason("");
       setTransferNote("");
-      if (staffRole === "OFFICER") {
+      if (staffRole !== "ADMIN") {
         router.push("/officer/tickets");
+        router.refresh();
       } else {
         router.refresh();
       }
@@ -245,12 +257,19 @@ export function OfficerTicketDetailView({
   const handleCompleteSubmit = async () => {
     if (!completionNote.trim()) return;
     if (completionFile) {
-      const uploaded = await uploadEvidenceFile(
-        completionFile,
-        true,
-        "Bukti penyelesaian lapangan",
-      );
-      if (!uploaded) return;
+      const fileKey = `${completionFile.name}:${completionFile.size}:${completionFile.lastModified}`;
+      if (completionUploadedFileKey !== fileKey) {
+        const uploaded = await uploadEvidenceFile(
+          completionFile,
+          true,
+          "Bukti penyelesaian lapangan",
+        );
+        if (!uploaded) return;
+        setCompletionUploadedFileKey(fileKey);
+        setCompletionFile(null);
+        if (completionInputRef.current) completionInputRef.current.value = "";
+        router.refresh();
+      }
     }
 
     const ok = await postJson(`/api/officer/tickets/${ticket.id}/status`, {
@@ -261,6 +280,8 @@ export function OfficerTicketDetailView({
       setCompleteOpen(false);
       setCompletionNote("");
       setCompletionFile(null);
+      setCompletionUploadedFileKey(null);
+      if (completionInputRef.current) completionInputRef.current.value = "";
       router.refresh();
     }
   };
@@ -445,6 +466,7 @@ export function OfficerTicketDetailView({
                   Unggah Bukti Penyelesaian (JPG/PNG/WebP/PDF, maks. 4 MB)
                 </p>
                 <input
+                  ref={evidenceInputRef}
                   type="file"
                   accept="image/jpeg,image/png,image/webp,application/pdf"
                   onChange={(e) =>
@@ -578,15 +600,13 @@ export function OfficerTicketDetailView({
                 <select
                   id="officer-next-status"
                   value={nextStatus}
-                  disabled={busy || isClosed}
+                  disabled={busy || isClosed || statusOptions.length === 0}
                   onChange={(e) =>
                     setNextStatus(e.target.value as TicketStatus)
                   }
                   className="h-9 w-full rounded-md border bg-card px-2.5 text-sm"
                 >
-                  {(
-                    ["ACCEPTED", "IN_PROGRESS", "REJECTED"] as TicketStatus[]
-                  ).map((st) => (
+                  {statusOptions.map((st) => (
                     <option key={st} value={st}>
                       {STATUS_LABELS[st]}
                     </option>
@@ -599,6 +619,7 @@ export function OfficerTicketDetailView({
                     onChange={(e) => setRejectReason(e.target.value)}
                     placeholder="Alasan penolakan publik wajib diisi (min. 5 karakter)..."
                     className="w-full rounded-md border bg-card px-3 py-2 text-xs"
+                    maxLength={2000}
                   />
                 )}
                 <Button
@@ -607,6 +628,7 @@ export function OfficerTicketDetailView({
                   disabled={
                     busy ||
                     isClosed ||
+                    statusOptions.length === 0 ||
                     (nextStatus === "REJECTED" && rejectReason.trim().length < 5)
                   }
                   onClick={handleStatusSave}
@@ -620,7 +642,10 @@ export function OfficerTicketDetailView({
                   variant="accent"
                   className="w-full"
                   disabled={busy || isClosed}
-                  onClick={() => setCompleteOpen(true)}
+                  onClick={() => {
+                    setActionError(null);
+                    setCompleteOpen(true);
+                  }}
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   Selesaikan Laporan
@@ -630,6 +655,7 @@ export function OfficerTicketDetailView({
                   className="w-full"
                   disabled={busy || isClosed || otherAgencies.length === 0}
                   onClick={() => {
+                    setActionError(null);
                     if (otherAgencies[0]) {
                       setTargetAgencyId(otherAgencies[0].id);
                     }
@@ -705,6 +731,15 @@ export function OfficerTicketDetailView({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
+            {actionError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-xs text-destructive"
+              >
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{actionError}</span>
+              </div>
+            )}
             <div className="flex items-start gap-2 rounded-md border border-sla-warning/40 bg-sla-warning/10 p-3 text-xs text-sla-warning">
               <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
               <span>
@@ -784,6 +819,15 @@ export function OfficerTicketDetailView({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
+            {actionError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-xs text-destructive"
+              >
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{actionError}</span>
+              </div>
+            )}
             <div>
               <label className="mb-1 block text-xs font-medium">
                 Catatan Penyelesaian <span className="text-destructive">*</span>
@@ -802,11 +846,13 @@ export function OfficerTicketDetailView({
                 Bukti Penyelesaian (Opsional, JPG/PNG/WebP/PDF maks. 4 MB)
               </label>
               <input
+                ref={completionInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp,application/pdf"
-                onChange={(e) =>
-                  setCompletionFile(e.target.files?.[0] ?? null)
-                }
+                onChange={(e) => {
+                  setCompletionFile(e.target.files?.[0] ?? null);
+                  setCompletionUploadedFileKey(null);
+                }}
                 className="block w-full text-xs"
               />
             </div>

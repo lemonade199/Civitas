@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  ALLOWED_OFFICER_TRANSITIONS,
   canTransitionStatus,
   officerNoteSchema,
   officerStatusUpdateSchema,
@@ -8,6 +9,23 @@ import {
 } from "../src/lib/validations/officer.ts";
 
 // 1. Allowed officer status transitions
+assert.deepEqual(ALLOWED_OFFICER_TRANSITIONS.NEW, [
+  "ACCEPTED",
+  "IN_PROGRESS",
+  "COMPLETED",
+  "REJECTED",
+]);
+assert.deepEqual(ALLOWED_OFFICER_TRANSITIONS.ACCEPTED, [
+  "IN_PROGRESS",
+  "COMPLETED",
+  "REJECTED",
+]);
+assert.deepEqual(ALLOWED_OFFICER_TRANSITIONS.IN_PROGRESS, [
+  "COMPLETED",
+  "REJECTED",
+]);
+assert.deepEqual(ALLOWED_OFFICER_TRANSITIONS.COMPLETED, []);
+assert.deepEqual(ALLOWED_OFFICER_TRANSITIONS.REJECTED, []);
 assert.equal(canTransitionStatus("NEW", "ACCEPTED"), true);
 assert.equal(canTransitionStatus("NEW", "IN_PROGRESS"), true);
 assert.equal(canTransitionStatus("ACCEPTED", "COMPLETED"), true);

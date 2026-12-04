@@ -1,8 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import {
+  usePathname,
+  useSearchParams,
+  type ReadonlyURLSearchParams,
+} from "next/navigation";
 import { logoutAction } from "@/app/login/actions";
 import type { AuthenticatedStaff } from "@/lib/auth/session";
 import { getDefaultPortalForRole } from "@/lib/auth/rbac";
@@ -80,6 +84,91 @@ const ADMIN_NAV: NavItem[] = [
 interface AppShellProps {
   children: React.ReactNode;
   initialStaff: AuthenticatedStaff | null;
+}
+
+function isSidebarItemActive(
+  itemHref: string,
+  pathname: string,
+  searchParams: ReadonlyURLSearchParams,
+): boolean {
+  const [baseHref, rawQuery] = itemHref.split("?");
+  if (rawQuery) {
+    if (pathname !== baseHref) return false;
+    const targetParams = new URLSearchParams(rawQuery);
+    return Array.from(targetParams.entries()).every(
+      ([k, v]) => searchParams.get(k) === v,
+    );
+  }
+  if (baseHref === "/officer/tickets") {
+    return (
+      pathname.startsWith("/officer/tickets") &&
+      !searchParams.get("status") &&
+      !searchParams.get("sla")
+    );
+  }
+  if (baseHref === "/officer" || baseHref === "/admin") {
+    return pathname === baseHref;
+  }
+  return pathname.startsWith(baseHref);
+}
+
+function SidebarNavLinks({
+  items,
+  pathname,
+  collapsed,
+  mobile = false,
+  onNavigate,
+}: {
+  items: NavItem[];
+  pathname: string;
+  collapsed: boolean;
+  mobile?: boolean;
+  onNavigate?: () => void;
+}) {
+  const searchParams = useSearchParams();
+
+  return (
+    <>
+      {items.map((item) => {
+        const active = isSidebarItemActive(item.href, pathname, searchParams);
+        if (mobile) {
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              onClick={onNavigate}
+              className={cn(
+                "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                active ? "bg-primary text-white" : "hover:bg-muted",
+              )}
+            >
+              <item.icon className="h-4 w-4" />
+              {item.label}
+            </Link>
+          );
+        }
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={active ? "page" : undefined}
+            title={collapsed ? item.label : undefined}
+            className={cn(
+              "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+              active
+                ? "bg-white text-primary-deep font-semibold shadow-sm"
+                : "text-white/75 hover:bg-white/10 hover:text-white",
+              collapsed && "justify-center px-2",
+            )}
+          >
+            <item.icon className="h-4 w-4 shrink-0" />
+            {!collapsed && <span>{item.label}</span>}
+          </Link>
+        );
+      })}
+    </>
+  );
 }
 
 export function AppShell({ children, initialStaff }: AppShellProps) {
@@ -357,31 +446,13 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
             )}
 
             <nav aria-label="Navigasi portal" className="flex-1 space-y-1 p-2">
-              {sidebarItems.map((item) => {
-                const baseHref = item.href.split("?")[0];
-                const active =
-                  baseHref === "/officer" || baseHref === "/admin"
-                    ? pathname === baseHref
-                    : pathname.startsWith(baseHref);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    title={collapsed ? item.label : undefined}
-                    className={cn(
-                      "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                      active
-                        ? "bg-white text-primary-deep font-semibold shadow-sm"
-                        : "text-white/75 hover:bg-white/10 hover:text-white",
-                      collapsed && "justify-center px-2",
-                    )}
-                  >
-                    <item.icon className="h-4 w-4 shrink-0" />
-                    {!collapsed && <span>{item.label}</span>}
-                  </Link>
-                );
-              })}
+              <Suspense fallback={null}>
+                <SidebarNavLinks
+                  items={sidebarItems}
+                  pathname={pathname}
+                  collapsed={collapsed}
+                />
+              </Suspense>
             </nav>
 
             <div className="border-t border-white/10 p-2 space-y-1">
@@ -443,30 +514,15 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                 aria-label="Navigasi portal mobile"
                 className="border-b bg-card p-3 md:hidden space-y-1"
               >
-                {sidebarItems.map((item) => {
-                  const baseHref = item.href.split("?")[0];
-                  const active =
-                    baseHref === "/officer" || baseHref === "/admin"
-                      ? pathname === baseHref
-                      : pathname.startsWith(baseHref);
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      aria-current={active ? "page" : undefined}
-                      onClick={() => setMobileOpen(false)}
-                      className={cn(
-                        "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                        active
-                          ? "bg-primary text-white"
-                          : "hover:bg-muted",
-                      )}
-                    >
-                      <item.icon className="h-4 w-4" />
-                      {item.label}
-                    </Link>
-                  );
-                })}
+                <Suspense fallback={null}>
+                  <SidebarNavLinks
+                    items={sidebarItems}
+                    pathname={pathname}
+                    collapsed={false}
+                    mobile
+                    onNavigate={() => setMobileOpen(false)}
+                  />
+                </Suspense>
               </nav>
             )}
 

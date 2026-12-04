@@ -18,6 +18,7 @@ export default async function OfficerTicketsPage({
 
   return (
     <OfficerTicketsView
+      key={`${rawStatus ?? "ALL"}:${rawSla ?? "ALL"}`}
       data={data}
       initialStatus={rawStatus ?? "ALL"}
       initialSla={rawSla ?? "ALL"}
