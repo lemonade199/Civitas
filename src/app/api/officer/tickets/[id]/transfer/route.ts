@@ -90,7 +90,13 @@ export async function POST(
     .eq("id", parsed.data.toAgencyId)
     .maybeSingle<{ id: string; name: string; is_active: boolean }>();
 
-  if (agencyErr || !targetAgency || !targetAgency.is_active) {
+  if (agencyErr) {
+    return NextResponse.json(
+      { error: "Gagal memeriksa instansi tujuan." },
+      { status: 500 },
+    );
+  }
+  if (!targetAgency || !targetAgency.is_active) {
     return NextResponse.json(
       { error: "Instansi tujuan tidak ditemukan atau tidak aktif." },
       { status: 404 },
@@ -107,7 +113,7 @@ export async function POST(
     reason: parsed.data.reason,
   };
 
-  const { data: rows, error } = await runWithAuditChainRetry({
+  const { data: rows, error, conflict } = await runWithAuditChainRetry({
     ticketId: authz.ticket.id,
     actorId: staff.id,
     eventType: "TRANSFERRED",
@@ -136,6 +142,13 @@ export async function POST(
     },
   });
 
+  if (conflict) {
+    return NextResponse.json(
+      { error: "Terjadi pembaruan bersamaan. Muat ulang halaman." },
+      { status: 409 },
+    );
+  }
+
   if (error || !rows || rows.length === 0) {
     return NextResponse.json(
       { error: "Gagal mengalihkan tiket." },
@@ -143,7 +156,20 @@ export async function POST(
     );
   }
 
-  if (rows[0].result_status !== "OK") {
+  const resultStatus = rows[0].result_status;
+  if (resultStatus === "AGENCY_MISMATCH") {
+    return NextResponse.json(
+      { error: "Tiket telah dialihkan ke instansi lain." },
+      { status: 403 },
+    );
+  }
+  if (resultStatus === "NOT_FOUND") {
+    return NextResponse.json(
+      { error: "Tiket tidak ditemukan." },
+      { status: 404 },
+    );
+  }
+  if (resultStatus !== "OK") {
     return NextResponse.json(
       { error: "Tiket tidak dapat dialihkan karena status atau instansi berubah." },
       { status: 409 },

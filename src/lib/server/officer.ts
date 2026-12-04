@@ -251,7 +251,7 @@ async function fetchScopedTickets(
   staff: AuthenticatedStaff,
 ): Promise<OfficerTicketRow[] | null> {
   if (!isSupabaseAdminConfigured()) return null;
-  if (staff.role === "OFFICER" && !staff.agencyId) return [];
+  if (staff.role !== "ADMIN" && !staff.agencyId) return [];
 
   const admin = createAdminClient();
   let query = admin
@@ -262,7 +262,7 @@ async function fetchScopedTickets(
     .order("created_at", { ascending: false })
     .limit(500);
 
-  if (staff.role === "OFFICER" && staff.agencyId) {
+  if (staff.role !== "ADMIN" && staff.agencyId) {
     query = query.eq("agency_id", staff.agencyId);
   }
 
@@ -402,7 +402,7 @@ export async function getOfficerTicketDetail(
   }
 
   if (
-    staff.role === "OFFICER" &&
+    staff.role !== "ADMIN" &&
     (!staff.agencyId || ticketRow.agency_id !== staff.agencyId)
   ) {
     return { status: "forbidden" };
@@ -608,7 +608,7 @@ export async function authorizeOfficerTicket(
     return { ok: false, status: 404, error: "Tiket tidak ditemukan." };
   }
   if (
-    staff.role === "OFFICER" &&
+    staff.role !== "ADMIN" &&
     (!staff.agencyId || data.agency_id !== staff.agencyId)
   ) {
     return {
@@ -632,10 +632,14 @@ export async function runWithAuditChainRetry<T>(params: {
     currentHash: string;
     nowIso: string;
   }) => Promise<{ data: T | null; error: { code?: string; message: string } | null }>;
-}): Promise<{ data: T | null; error: { code?: string; message: string } | null }> {
+}): Promise<{
+  data: T | null;
+  error: { code?: string; message: string } | null;
+  conflict?: boolean;
+}> {
   const admin = createAdminClient();
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
     const { data: latestAudit, error: auditErr } = await admin
       .from("audit_logs")
       .select("sequence_number, current_hash")
@@ -672,11 +676,22 @@ export async function runWithAuditChainRetry<T>(params: {
       nowIso,
     });
 
-    if (result.error?.code === "23505" && attempt < 2) {
-      continue;
+    if (result.error?.code === "23505") {
+      if (attempt < 4) {
+        continue;
+      }
+      return {
+        data: null,
+        error: result.error,
+        conflict: true,
+      };
     }
     return result;
   }
 
-  return { data: null, error: { message: "Konflik urutan audit trail." } };
+  return {
+    data: null,
+    error: { message: "Konflik urutan audit trail." },
+    conflict: true,
+  };
 }

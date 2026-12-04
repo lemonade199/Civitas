@@ -48,6 +48,16 @@ export async function POST(
     return NextResponse.json({ error: authz.error }, { status: authz.status });
   }
 
+  if (
+    authz.ticket.status === "COMPLETED" ||
+    authz.ticket.status === "REJECTED"
+  ) {
+    return NextResponse.json(
+      { error: "Tiket berstatus final tidak dapat ditambahkan catatan." },
+      { status: 409 },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -69,7 +79,7 @@ export async function POST(
   };
 
   const admin = createAdminClient();
-  const { data: rows, error } = await runWithAuditChainRetry({
+  const { data: rows, error, conflict } = await runWithAuditChainRetry({
     ticketId: authz.ticket.id,
     actorId: staff.id,
     eventType: "NOTE_ADDED",
@@ -78,6 +88,7 @@ export async function POST(
       const res = await admin.rpc("officer_add_ticket_note_atomic", {
         p_ticket_id: authz.ticket.id,
         p_actor_id: staff.id,
+        p_expected_agency_id: staff.role !== "ADMIN" ? staff.agencyId : null,
         p_public_note: parsed.data.publicNote || null,
         p_internal_note: parsed.data.internalNote || null,
         p_audit_payload: auditPayload,
@@ -95,7 +106,40 @@ export async function POST(
     },
   });
 
+  if (conflict) {
+    return NextResponse.json(
+      { error: "Terjadi pembaruan bersamaan. Coba lagi." },
+      { status: 409 },
+    );
+  }
+
   if (error || !rows || rows.length === 0) {
+    return NextResponse.json(
+      { error: "Gagal menyimpan catatan." },
+      { status: 500 },
+    );
+  }
+
+  const resultStatus = rows[0].result_status;
+  if (resultStatus === "CLOSED") {
+    return NextResponse.json(
+      { error: "Tiket berstatus final tidak dapat ditambahkan catatan." },
+      { status: 409 },
+    );
+  }
+  if (resultStatus === "AGENCY_MISMATCH") {
+    return NextResponse.json(
+      { error: "Tiket telah dialihkan ke instansi lain." },
+      { status: 403 },
+    );
+  }
+  if (resultStatus === "NOT_FOUND") {
+    return NextResponse.json(
+      { error: "Tiket tidak ditemukan." },
+      { status: 404 },
+    );
+  }
+  if (resultStatus !== "OK") {
     return NextResponse.json(
       { error: "Gagal menyimpan catatan." },
       { status: 500 },

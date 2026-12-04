@@ -56,6 +56,16 @@ export async function POST(
     return NextResponse.json({ error: authz.error }, { status: authz.status });
   }
 
+  if (
+    authz.ticket.status === "COMPLETED" ||
+    authz.ticket.status === "REJECTED"
+  ) {
+    return NextResponse.json(
+      { error: "Tiket berstatus final tidak dapat ditambahkan bukti." },
+      { status: 409 },
+    );
+  }
+
   let formData: FormData;
   try {
     formData = await request.formData();
@@ -126,7 +136,7 @@ export async function POST(
     is_public: isPublic,
   };
 
-  const { data: rows, error: rpcErr } = await runWithAuditChainRetry({
+  const { data: rows, error: rpcErr, conflict } = await runWithAuditChainRetry({
     ticketId: authz.ticket.id,
     actorId: staff.id,
     eventType: "EVIDENCE_ADDED",
@@ -135,6 +145,7 @@ export async function POST(
       const res = await admin.rpc("officer_add_evidence_atomic", {
         p_ticket_id: authz.ticket.id,
         p_actor_id: staff.id,
+        p_expected_agency_id: staff.role !== "ADMIN" ? staff.agencyId : null,
         p_storage_path: storagePath,
         p_file_name: safeName,
         p_mime_type: detected.mime,
@@ -159,8 +170,39 @@ export async function POST(
     },
   });
 
-  if (rpcErr || !rows || rows.length === 0 || rows[0].result_status !== "OK") {
-    await admin.storage.from("ticket-evidence").remove([storagePath]);
+  const resultStatus = rows?.[0]?.result_status;
+  if (conflict || rpcErr || !rows || rows.length === 0 || resultStatus !== "OK") {
+    try {
+      const { error: removeErr } = await admin.storage
+        .from("ticket-evidence")
+        .remove([storagePath]);
+      if (removeErr) {
+        console.error("[api/officer/evidence] storage cleanup failed", {
+          message: removeErr.message,
+        });
+      }
+    } catch {
+      console.error("[api/officer/evidence] storage cleanup threw");
+    }
+
+    if (conflict || resultStatus === "CLOSED") {
+      return NextResponse.json(
+        { error: "Tiket berstatus final atau terjadi pembaruan bersamaan." },
+        { status: 409 },
+      );
+    }
+    if (resultStatus === "AGENCY_MISMATCH") {
+      return NextResponse.json(
+        { error: "Tiket telah dialihkan ke instansi lain." },
+        { status: 403 },
+      );
+    }
+    if (resultStatus === "NOT_FOUND") {
+      return NextResponse.json(
+        { error: "Tiket tidak ditemukan." },
+        { status: 404 },
+      );
+    }
     return NextResponse.json(
       { error: "Gagal menyimpan metadata bukti laporan." },
       { status: 500 },

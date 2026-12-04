@@ -86,7 +86,7 @@ export async function POST(
   };
 
   const admin = createAdminClient();
-  const { data: rows, error } = await runWithAuditChainRetry({
+  const { data: rows, error, conflict } = await runWithAuditChainRetry({
     ticketId: authz.ticket.id,
     actorId: staff.id,
     eventType,
@@ -95,6 +95,8 @@ export async function POST(
       const res = await admin.rpc("officer_update_ticket_status_atomic", {
         p_ticket_id: authz.ticket.id,
         p_actor_id: staff.id,
+        p_expected_status: authz.ticket.status,
+        p_expected_agency_id: staff.role !== "ADMIN" ? staff.agencyId : null,
         p_new_status: parsed.data.status,
         p_public_note: parsed.data.publicNote || null,
         p_internal_note: parsed.data.internalNote || null,
@@ -114,6 +116,13 @@ export async function POST(
     },
   });
 
+  if (conflict) {
+    return NextResponse.json(
+      { error: "Terjadi pembaruan bersamaan. Muat ulang halaman dan coba lagi." },
+      { status: 409 },
+    );
+  }
+
   if (error || !rows || rows.length === 0) {
     return NextResponse.json(
       { error: "Gagal memperbarui status tiket." },
@@ -121,16 +130,35 @@ export async function POST(
     );
   }
 
-  if (rows[0].result_status === "CLOSED") {
+  const resultStatus = rows[0].result_status;
+  if (resultStatus === "STATUS_CONFLICT") {
+    return NextResponse.json(
+      { error: "Status tiket telah berubah. Muat ulang halaman." },
+      { status: 409 },
+    );
+  }
+  if (resultStatus === "AGENCY_MISMATCH") {
+    return NextResponse.json(
+      { error: "Tiket telah dialihkan ke instansi lain." },
+      { status: 403 },
+    );
+  }
+  if (resultStatus === "CLOSED") {
     return NextResponse.json(
       { error: "Tiket sudah berstatus final dan tidak dapat diubah." },
       { status: 409 },
     );
   }
-  if (rows[0].result_status === "NOT_FOUND") {
+  if (resultStatus === "NOT_FOUND") {
     return NextResponse.json(
       { error: "Tiket tidak ditemukan." },
       { status: 404 },
+    );
+  }
+  if (resultStatus !== "OK") {
+    return NextResponse.json(
+      { error: "Gagal memperbarui status tiket." },
+      { status: 500 },
     );
   }
 
