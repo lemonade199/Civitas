@@ -22,7 +22,12 @@ export async function updateSession(request: NextRequest) {
   const configured = isSupabaseConfigured();
   const pathname = request.nextUrl.pathname;
 
-  if (pathname === "/api/reports" || pathname.startsWith("/api/reports/")) {
+  if (
+    pathname === "/api/reports" ||
+    pathname.startsWith("/api/reports/") ||
+    pathname === "/api/cron" ||
+    pathname.startsWith("/api/cron/")
+  ) {
     return supabaseResponse;
   }
 

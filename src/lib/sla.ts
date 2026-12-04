@@ -1,8 +1,13 @@
-import type { SlaHealth, TicketPriority, TicketStatus } from "@/types/civitas";
+import type { SlaHealth } from "@/types/civitas";
+import type { TicketPriority, TicketStatus } from "@/types/database";
+
+export type SlaMode = "CALENDAR" | "BUSINESS";
+export type { SlaHealth };
 
 export interface SlaTicketInput {
   createdAt: string;
   slaDeadline: string;
+  slaDurationMinutes?: number;
   status: TicketStatus;
   completedAt: string | null;
   updatedAt: string;
@@ -30,19 +35,102 @@ export const STATUS_LABELS: Record<TicketStatus, string> = {
   REJECTED: "Ditolak",
 };
 
+const WIB_OFFSET_MS = 7 * 60 * 60_000;
+const WEEK_MS = 7 * 24 * 60 * 60_000;
+const BUSINESS_MS_PER_WEEK = 5 * 9 * 60 * 60_000;
+
+/**
+ * Computes elapsed business milliseconds between startMs and endMs in WIB (UTC+7),
+ * Monday–Friday 08:00:00.000–17:00:00.000, matching computeSlaDeadline in server/triage.ts.
+ */
+export function computeBusinessElapsedMs(
+  startMs: number,
+  endMs: number,
+): number {
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return 0;
+  }
+
+  let cursor = startMs + WIB_OFFSET_MS;
+  const target = endMs + WIB_OFFSET_MS;
+  let elapsed = 0;
+
+  if (target - cursor >= WEEK_MS) {
+    const fullWeeks = Math.floor((target - cursor) / WEEK_MS);
+    elapsed += fullWeeks * BUSINESS_MS_PER_WEEK;
+    cursor += fullWeeks * WEEK_MS;
+  }
+
+  while (cursor < target) {
+    const d = new Date(cursor);
+    const day = d.getUTCDay();
+    const nextDayStart = Date.UTC(
+      d.getUTCFullYear(),
+      d.getUTCMonth(),
+      d.getUTCDate() + 1,
+      0,
+      0,
+      0,
+      0,
+    );
+
+    if (day >= 1 && day <= 5) {
+      const workStart = Date.UTC(
+        d.getUTCFullYear(),
+        d.getUTCMonth(),
+        d.getUTCDate(),
+        8,
+        0,
+        0,
+        0,
+      );
+      const workEnd = Date.UTC(
+        d.getUTCFullYear(),
+        d.getUTCMonth(),
+        d.getUTCDate(),
+        17,
+        0,
+        0,
+        0,
+      );
+      const overlapStart = Math.max(cursor, workStart);
+      const overlapEnd = Math.min(target, workEnd);
+      if (overlapEnd > overlapStart) {
+        elapsed += overlapEnd - overlapStart;
+      }
+    }
+
+    cursor = nextDayStart;
+  }
+
+  return elapsed;
+}
+
 export function getSlaMetrics(
   ticket: SlaTicketInput,
   nowMs: number = Date.now(),
+  slaMode: SlaMode = "CALENDAR",
 ) {
   const createdMs = new Date(ticket.createdAt).getTime();
   const deadlineMs = new Date(ticket.slaDeadline).getTime();
-  const totalMs = Math.max(deadlineMs - createdMs, 60_000);
+  const totalMs =
+    slaMode === "BUSINESS"
+      ? Math.max(
+          ticket.slaDurationMinutes && ticket.slaDurationMinutes > 0
+            ? ticket.slaDurationMinutes * 60_000
+            : computeBusinessElapsedMs(createdMs, deadlineMs),
+          60_000,
+        )
+      : Math.max(deadlineMs - createdMs, 60_000);
 
   if (ticket.status === "COMPLETED" || ticket.status === "REJECTED") {
     const endMs = ticket.completedAt
       ? new Date(ticket.completedAt).getTime()
       : new Date(ticket.updatedAt).getTime();
-    const elapsedMs = Math.max(endMs - createdMs, 0);
+    const elapsedMs =
+      slaMode === "BUSINESS"
+        ? computeBusinessElapsedMs(createdMs, endMs)
+        : Math.max(endMs - createdMs, 0);
     const utilizationPct = Math.round((elapsedMs / totalMs) * 100);
     const isLate = ticket.status === "COMPLETED" && endMs > deadlineMs;
     const health: SlaHealth = isLate ? "COMPLETED_LATE" : "COMPLETED_ONTIME";
@@ -60,28 +148,32 @@ export function getSlaMetrics(
     };
   }
 
-  const elapsedMs = Math.max(nowMs - createdMs, 0);
   const remainingMs = deadlineMs - nowMs;
-  const utilizationPct = Math.round((elapsedMs / totalMs) * 100);
+  const elapsedMs =
+    slaMode === "BUSINESS"
+      ? computeBusinessElapsedMs(createdMs, nowMs)
+      : Math.max(nowMs - createdMs, 0);
 
-  let health: SlaHealth = "SAFE";
-  if (remainingMs <= 0 || utilizationPct >= 100) {
-    health = "OVERDUE";
-  } else if (utilizationPct >= 75) {
-    health = "WARNING";
+  if (remainingMs <= 0) {
+    const utilizationPct = Math.max(100, Math.round((elapsedMs / totalMs) * 100));
+    return {
+      health: "OVERDUE" as SlaHealth,
+      utilizationPct,
+      remainingMs,
+      isOverdue: true,
+      countdownText: `Terlambat ${formatDuration(Math.abs(remainingMs))}`,
+    };
   }
 
-  const countdownText =
-    remainingMs <= 0
-      ? `Terlambat ${formatDuration(Math.abs(remainingMs))}`
-      : `Sisa ${formatDuration(remainingMs)}`;
+  const utilizationPct = Math.min(99, Math.round((elapsedMs / totalMs) * 100));
+  const health: SlaHealth = utilizationPct >= 75 ? "WARNING" : "SAFE";
 
   return {
     health,
     utilizationPct,
     remainingMs,
-    isOverdue: health === "OVERDUE",
-    countdownText,
+    isOverdue: false,
+    countdownText: `Sisa ${formatDuration(remainingMs)}`,
   };
 }
 
@@ -98,8 +190,14 @@ export function formatDuration(ms: number): string {
 
 export function formatSlaMinutesLabel(minutes: number): string {
   if (minutes < 60) return `${minutes} menit`;
-  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} jam`;
-  return `${Math.round(minutes / (24 * 60))} hari`;
+  if (minutes < 24 * 60) {
+    const hours = Math.floor(minutes / 60);
+    const rem = minutes % 60;
+    return rem > 0 ? `${hours} jam ${rem} mnt` : `${hours} jam`;
+  }
+  const days = Math.floor(minutes / (24 * 60));
+  const remHours = Math.floor((minutes % (24 * 60)) / 60);
+  return remHours > 0 ? `${days} hari ${remHours} jam` : `${days} hari`;
 }
 
 export function getSlaBadgeVariant(

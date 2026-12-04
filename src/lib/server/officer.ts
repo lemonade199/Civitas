@@ -647,7 +647,7 @@ export async function authorizeOfficerTicket(
 
 export async function runWithAuditChainRetry<T>(params: {
   ticketId: string;
-  actorId: string;
+  actorId: string | null;
   eventType: string;
   payload: Record<string, unknown>;
   execute: (ctx: {

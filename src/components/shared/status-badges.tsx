@@ -6,9 +6,10 @@ import {
   STATUS_LABELS,
   getSlaBadgeVariant,
   getSlaMetrics,
+  type SlaMode,
   type SlaTicketInput,
 } from "@/lib/sla";
-import type { TicketPriority, TicketStatus } from "@/types/civitas";
+import type { TicketPriority, TicketStatus } from "@/types/database";
 import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 
 export function StatusBadge({ status }: { status: TicketStatus }) {
@@ -43,11 +44,13 @@ export function PriorityBadge({ priority }: { priority: TicketPriority }) {
 export function SlaBadge({
   ticket,
   nowMs,
+  slaMode = "CALENDAR",
 }: {
   ticket: SlaTicketInput;
   nowMs?: number;
+  slaMode?: SlaMode;
 }) {
-  const sla = getSlaMetrics(ticket, nowMs);
+  const sla = getSlaMetrics(ticket, nowMs, slaMode);
   if (ticket.status === "REJECTED") {
     return (
       <Badge variant="secondary" className="font-mono text-[11px]">

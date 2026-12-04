@@ -1,0 +1,161 @@
+import { NextResponse } from "next/server";
+import { requireAdminApiRequest } from "@/lib/server/admin";
+import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  ADMIN_UUID_REGEX,
+  adminUserUpdateSchema,
+} from "@/lib/validations/admin";
+import type { UserRole } from "@/types/database";
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const noStore = { "Cache-Control": "no-store" };
+  const gate = await requireAdminApiRequest(request, "admin:users", 20);
+  if (!gate.ok) return gate.response;
+
+  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) {
+    return NextResponse.json(
+      { error: "Content-Type harus application/json." },
+      { status: 415, headers: noStore },
+    );
+  }
+
+  const { id } = await context.params;
+  if (!ADMIN_UUID_REGEX.test(id)) {
+    return NextResponse.json(
+      { error: "ID pengguna tidak valid." },
+      { status: 400, headers: noStore },
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Body JSON tidak valid." },
+      { status: 400, headers: noStore },
+    );
+  }
+
+  const parsed = adminUserUpdateSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      {
+        error:
+          parsed.error.issues[0]?.message ?? "Data pembaruan akun tidak valid.",
+      },
+      { status: 400, headers: noStore },
+    );
+  }
+
+  if (id === gate.staff.id) {
+    if (parsed.data.isActive === false) {
+      return NextResponse.json(
+        { error: "Anda tidak dapat menonaktifkan akun Anda sendiri." },
+        { status: 400, headers: noStore },
+      );
+    }
+    if (parsed.data.role && parsed.data.role !== "ADMIN") {
+      return NextResponse.json(
+        { error: "Anda tidak dapat menurunkan role akun Anda sendiri." },
+        { status: 400, headers: noStore },
+      );
+    }
+  }
+
+  const admin = createAdminClient();
+  const { data: existing, error: fetchErr } = await admin
+    .from("profiles")
+    .select("id, full_name, role, agency_id, is_active")
+    .eq("id", id)
+    .maybeSingle<{
+      id: string;
+      full_name: string;
+      role: UserRole;
+      agency_id: string | null;
+      is_active: boolean;
+    }>();
+
+  if (fetchErr) {
+    return NextResponse.json(
+      { error: "Gagal memeriksa profil staf." },
+      { status: 500, headers: noStore },
+    );
+  }
+  if (!existing) {
+    return NextResponse.json(
+      { error: "Pengguna tidak ditemukan." },
+      { status: 404, headers: noStore },
+    );
+  }
+
+  const nextRole = parsed.data.role ?? existing.role;
+  const nextAgencyId =
+    nextRole === "ADMIN"
+      ? null
+      : parsed.data.agencyId !== undefined
+        ? parsed.data.agencyId
+        : existing.agency_id;
+
+  if (nextRole === "OFFICER" && !nextAgencyId) {
+    return NextResponse.json(
+      { error: "Petugas (OFFICER) wajib ditugaskan ke instansi aktif." },
+      { status: 400, headers: noStore },
+    );
+  }
+
+  if (nextRole === "OFFICER" && nextAgencyId) {
+    const { data: agency, error: agErr } = await admin
+      .from("agencies")
+      .select("id, is_active")
+      .eq("id", nextAgencyId)
+      .maybeSingle<{ id: string; is_active: boolean }>();
+
+    if (agErr) {
+      return NextResponse.json(
+        { error: "Gagal memeriksa instansi penugasan." },
+        { status: 500, headers: noStore },
+      );
+    }
+    if (!agency || !agency.is_active) {
+      return NextResponse.json(
+        { error: "Instansi penugasan tidak ditemukan atau tidak aktif." },
+        { status: 404, headers: noStore },
+      );
+    }
+  }
+
+  const updates: {
+    full_name?: string;
+    role?: UserRole;
+    agency_id?: string | null;
+    is_active?: boolean;
+  } = {
+    role: nextRole,
+    agency_id: nextAgencyId,
+  };
+  if (parsed.data.fullName !== undefined) {
+    updates.full_name = parsed.data.fullName;
+  }
+  if (parsed.data.isActive !== undefined) {
+    updates.is_active = parsed.data.isActive;
+  }
+
+  const { error: updateErr } = await admin
+    .from("profiles")
+    .update(updates)
+    .eq("id", id);
+
+  if (updateErr) {
+    return NextResponse.json(
+      { error: "Gagal memperbarui profil staf." },
+      { status: 500, headers: noStore },
+    );
+  }
+
+  return NextResponse.json({ ok: true }, { status: 200, headers: noStore });
+}

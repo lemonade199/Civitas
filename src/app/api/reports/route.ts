@@ -6,6 +6,10 @@ import { GENESIS_HASH, computeAuditHash } from "@/lib/server/audit";
 import { isSameOriginRequest } from "@/lib/server/origin";
 import { checkRateLimit, getRateLimitKey } from "@/lib/server/rate-limit";
 import {
+  getCachedPublicRateLimit,
+  getRuntimeSettings,
+} from "@/lib/server/settings";
+import {
   classifyReport,
   computeSlaDeadline,
   generateTrackingCode,
@@ -20,57 +24,6 @@ import {
   validateEvidenceFile,
 } from "@/lib/validations/report";
 import type { Agency, TriageRule } from "@/types/database";
-
-interface CachedSettings {
-  slaMode: "CALENDAR" | "BUSINESS";
-  rateLimitPerMin: number;
-  expiresAt: number;
-}
-
-let settingsCache: CachedSettings | null = null;
-
-async function getRuntimeSettings(admin: ReturnType<typeof createAdminClient>) {
-  const now = Date.now();
-  if (settingsCache && settingsCache.expiresAt > now) {
-    return settingsCache;
-  }
-
-  const { data: settingsRows, error } = await admin
-    .from("system_settings")
-    .select("key, value")
-    .in("key", ["sla_mode", "public_rate_limit_per_min"]);
-
-  let slaMode: "CALENDAR" | "BUSINESS" = "CALENDAR";
-  let rateLimitPerMin = 5;
-
-  if (error) {
-    return {
-      slaMode,
-      rateLimitPerMin,
-      expiresAt: now,
-    };
-  }
-
-  for (const row of settingsRows ?? []) {
-    if (row.key === "sla_mode" && row.value === "BUSINESS") {
-      slaMode = "BUSINESS";
-    }
-    if (
-      row.key === "public_rate_limit_per_min" &&
-      typeof row.value === "number" &&
-      row.value > 0
-    ) {
-      rateLimitPerMin = row.value;
-    }
-  }
-
-  settingsCache = {
-    slaMode,
-    rateLimitPerMin,
-    expiresAt: now + 60_000,
-  };
-  return settingsCache;
-}
 
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
@@ -88,10 +41,7 @@ export async function POST(request: Request) {
   }
 
   // Enforce baseline rate limit before any DB call
-  const limitPerMin =
-    settingsCache && settingsCache.expiresAt > Date.now()
-      ? settingsCache.rateLimitPerMin
-      : 5;
+  const limitPerMin = getCachedPublicRateLimit();
   const rate = checkRateLimit(getRateLimitKey("report", request), limitPerMin);
   if (!rate.allowed) {
     return NextResponse.json(
