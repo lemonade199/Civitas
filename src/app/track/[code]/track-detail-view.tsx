@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getSlaMetrics } from "@/lib/sla";
+import type { PublicAuditVerificationResponse } from "@/lib/server/audit-logs";
 import { formatWibDateTime, type PublicTicketDetail } from "@/lib/public-tracking";
 import {
   PriorityBadge,
@@ -49,6 +50,10 @@ export function TrackDetailView({
   const [supported, setSupported] = useState(false);
   const [supporting, setSupporting] = useState(false);
   const [supportError, setSupportError] = useState<string | null>(null);
+  const [verifyingAudit, setVerifyingAudit] = useState(false);
+  const [auditCheck, setAuditCheck] =
+    useState<PublicAuditVerificationResponse | null>(null);
+  const [auditCheckError, setAuditCheckError] = useState<string | null>(null);
 
   const isClosed =
     ticket.status === "COMPLETED" || ticket.status === "REJECTED";
@@ -415,6 +420,102 @@ export function TrackDetailView({
                 <p className="font-mono text-[11px] text-muted-foreground">
                   Seq #{audit.latestSequence} • Hash: {audit.latestHashPrefix}…
                 </p>
+              )}
+              <div className="pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={verifyingAudit}
+                  onClick={async () => {
+                    setVerifyingAudit(true);
+                    setAuditCheckError(null);
+                    try {
+                      const res = await fetch(
+                        `/api/reports/${encodeURIComponent(ticket.trackingCode)}/verify-audit`,
+                      );
+                      const json = (await res.json().catch(() => ({}))) as
+                        | PublicAuditVerificationResponse
+                        | { error?: string };
+                      if (!res.ok || !("steps" in json)) {
+                        setAuditCheckError(
+                          "error" in json && json.error
+                            ? json.error
+                            : "Gagal memverifikasi integritas audit.",
+                        );
+                        return;
+                      }
+                      setAuditCheck(json);
+                    } catch {
+                      setAuditCheckError(
+                        "Terjadi kesalahan jaringan saat memverifikasi audit.",
+                      );
+                    } finally {
+                      setVerifyingAudit(false);
+                    }
+                  }}
+                >
+                  {verifyingAudit ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Memverifikasi...
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Verifikasi Integritas
+                    </>
+                  )}
+                </Button>
+              </div>
+              {auditCheckError && (
+                <p className="rounded bg-destructive/10 p-2 text-[11px] text-destructive">
+                  {auditCheckError}
+                </p>
+              )}
+              {auditCheck && (
+                <div className="space-y-2 rounded-md border bg-muted/30 p-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <Badge variant={auditCheck.valid ? "safe" : "overdue"}>
+                      {auditCheck.valid
+                        ? "Rantai Hash Valid"
+                        : `Bermasalah (Seq #${auditCheck.firstBrokenSequence ?? "-"})`}
+                    </Badge>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {auditCheck.verifiedEvents}/{auditCheck.totalEvents} valid
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-foreground">
+                    {auditCheck.failureLabel}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    Diperiksa:{" "}
+                    {formatWibDateTime(auditCheck.checkedAt) ??
+                      auditCheck.checkedAt}
+                  </p>
+                  {auditCheck.steps.length > 0 && (
+                    <ul className="space-y-1 border-t pt-2">
+                      {auditCheck.steps.map((step) => (
+                        <li
+                          key={step.sequenceNumber}
+                          className="flex items-center justify-between gap-2 text-[10px]"
+                        >
+                          <span className="truncate">
+                            #{step.sequenceNumber} {step.eventLabel}
+                          </span>
+                          <span
+                            className={`shrink-0 font-mono ${
+                              step.valid ? "text-sla-safe" : "text-destructive"
+                            }`}
+                          >
+                            {step.valid ? "OK" : "RUSAK"} •{" "}
+                            {step.currentHashPrefix}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               )}
             </CardContent>
           </Card>
