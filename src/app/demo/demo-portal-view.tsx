@@ -70,6 +70,9 @@ function canonicalizeClientJson(value: unknown): string {
 }
 
 async function sha256HexBrowser(text: string): Promise<string> {
+  if (typeof crypto === "undefined" || !crypto.subtle) {
+    throw new Error("WEB_CRYPTO_UNAVAILABLE");
+  }
   const bytes = new TextEncoder().encode(text);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest))
@@ -318,16 +321,22 @@ export function DemoPortalView({
 
     let currentHash = DEMO_GENESIS_HASH;
     if (typeof crypto !== "undefined" && crypto.subtle) {
-      const canonical = canonicalizeClientJson({
-        ticketId: params.ticketId,
-        actorId: params.actorId,
-        prevHash,
-        sequenceNumber: params.sequenceNumber,
-        eventType: params.eventType,
-        payload,
-        createdAt: new Date(params.createdAt).toISOString(),
-      });
-      currentHash = await sha256HexBrowser(canonical);
+      try {
+        const canonical = canonicalizeClientJson({
+          ticketId: params.ticketId,
+          actorId: params.actorId,
+          prevHash,
+          sequenceNumber: params.sequenceNumber,
+          eventType: params.eventType,
+          payload,
+          createdAt: new Date(params.createdAt).toISOString(),
+        });
+        currentHash = await sha256HexBrowser(canonical);
+      } catch {
+        setNotice(
+          "Verifikasi SHA-256 browser memerlukan konteks aman (HTTPS atau localhost).",
+        );
+      }
     }
 
     const newRecord: DemoAuditRecord = {
@@ -602,7 +611,7 @@ export function DemoPortalView({
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6">
       {/* Isolated Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sla-warning/40 bg-sla-warning/10 p-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="warning">MODE SIMULASI TERISOLASI — DATA DEMO</Badge>
@@ -1079,7 +1088,7 @@ export function DemoPortalView({
             <Card>
               <CardHeader className="p-4">
                 <CardDescription>Rantai Audit Valid</CardDescription>
-                <CardTitle className="text-2xl text-success">
+                <CardTitle className="text-2xl text-sla-safe">
                   {Object.values(verifications).filter((v) => v.valid).length}
                 </CardTitle>
               </CardHeader>
@@ -1154,14 +1163,14 @@ export function DemoPortalView({
                   role="status"
                   className={`rounded-lg border p-4 text-sm ${
                     selectedAuditVerification.valid
-                      ? "border-success/40 bg-success/10"
+                      ? "border-sla-safe/40 bg-sla-safe/10"
                       : "border-destructive/40 bg-destructive/10"
                   }`}
                 >
                   <div className="flex items-center gap-2 font-semibold">
                     {selectedAuditVerification.valid ? (
                       <>
-                        <CheckCircle2 className="h-4 w-4 text-success" />
+                        <CheckCircle2 className="h-4 w-4 text-sla-safe" />
                         <span>
                           Rantai Hash Valid (
                           {selectedAuditVerification.verifiedEvents}/

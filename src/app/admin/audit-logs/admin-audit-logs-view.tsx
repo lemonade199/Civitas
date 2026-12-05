@@ -86,6 +86,7 @@ export function AdminAuditLogsView({ data }: { data: AdminAuditLogsData }) {
   );
   const [search, setSearch] = useState("");
   const [eventFilter, setEventFilter] = useState("ALL");
+  const [visibleCount, setVisibleCount] = useState(80);
   const [busyMode, setBusyMode] = useState<
     "ticket" | "all" | "simulate_tamper" | null
   >(null);
@@ -618,7 +619,7 @@ export function AdminAuditLogsView({ data }: { data: AdminAuditLogsData }) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredLogs.slice(0, 80).map((entry) => (
+                  {filteredLogs.slice(0, visibleCount).map((entry) => (
                     <TableRow key={entry.id}>
                       <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                         {formatWibDateTime(entry.createdAt) ?? entry.createdAt}
@@ -657,6 +658,24 @@ export function AdminAuditLogsView({ data }: { data: AdminAuditLogsData }) {
                   ))}
                 </TableBody>
               </Table>
+            </div>
+          )}
+          {filteredLogs.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-muted-foreground">
+              <span>
+                Menampilkan {Math.min(visibleCount, filteredLogs.length)} dari{" "}
+                {filteredLogs.length} log audit.
+              </span>
+              {filteredLogs.length > visibleCount && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setVisibleCount((c) => c + 80)}
+                >
+                  Tampilkan 80 Berikutnya
+                </Button>
+              )}
             </div>
           )}
         </CardContent>

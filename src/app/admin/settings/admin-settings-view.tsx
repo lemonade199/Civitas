@@ -189,7 +189,7 @@ export function AdminSettingsView({ data }: { data: AdminSettingsData }) {
         <CardContent className="text-xs text-muted-foreground">
           {data.cronConfigured
             ? "CRON_SECRET terkonfigurasi. Scheduler otomatis siap menerima request terautentikasi."
-            : "CRON_SECRET belum diset di environment variables. Atur CRON_SECRET minimal 8 karakter untuk mengaktifkan cron otomatis."}
+            : "CRON_SECRET belum diset di environment variables. Atur CRON_SECRET minimal 32 karakter untuk mengaktifkan cron otomatis."}
         </CardContent>
       </Card>
     </div>

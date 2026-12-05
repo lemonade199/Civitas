@@ -617,4 +617,38 @@ const officerDetailViewSrc = fs.readFileSync(
 );
 assert.ok(officerDetailViewSrc.includes("busyRef"));
 
+// MED-08: Demo Tailwind tokens/crypto guard, audit logs pagination, CRON copy, TableCell layout, officer boundaries
+const demoViewSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/demo/demo-portal-view.tsx"),
+  "utf8",
+);
+assert.equal(demoViewSrc.includes("border-warning"), false);
+assert.equal(demoViewSrc.includes("bg-warning"), false);
+assert.equal(demoViewSrc.includes("text-success"), false);
+assert.equal(demoViewSrc.includes("border-success"), false);
+assert.equal(demoViewSrc.includes("bg-success"), false);
+assert.ok(demoViewSrc.includes("!crypto.subtle"));
+
+const auditLogsViewSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/admin/audit-logs/admin-audit-logs-view.tsx"),
+  "utf8",
+);
+assert.ok(auditLogsViewSrc.includes("visibleCount"));
+assert.ok(auditLogsViewSrc.includes("Tampilkan 80 Berikutnya"));
+
+const adminSettingsViewSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/admin/settings/admin-settings-view.tsx"),
+  "utf8",
+);
+assert.ok(adminSettingsViewSrc.includes("minimal 32 karakter"));
+assert.equal(adminSettingsViewSrc.includes("minimal 8 karakter"), false);
+
+assert.equal(triageRulesViewSrc.includes('<TableCell className="flex'), false);
+assert.ok(
+  fs.existsSync(path.join(process.cwd(), "src/app/officer/loading.tsx")),
+);
+assert.ok(
+  fs.existsSync(path.join(process.cwd(), "src/app/officer/error.tsx")),
+);
+
 console.log("Security hardening checks passed.");
