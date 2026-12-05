@@ -189,6 +189,7 @@ export interface EscalationRunResult {
   alreadyEscalated: number;
   skipped: number;
   failed: number;
+  hasMore: boolean;
   escalatedCodes: string[];
   ranAt: string;
 }
@@ -391,107 +392,133 @@ export async function runAutomaticEscalation(
       alreadyEscalated: 0,
       skipped: 0,
       failed: 0,
+      hasMore: false,
       escalatedCodes: [],
       ranAt,
     };
   }
 
   const admin = createAdminClient();
-  const { data: candidates, error } = await admin
-    .from("tickets")
-    .select("id, tracking_code, sla_deadline, sla_duration_minutes")
-    .in("status", ["NEW", "ACCEPTED", "IN_PROGRESS"])
-    .eq("is_escalated", false)
-    .lte("sla_deadline", ranAt)
-    .order("sla_deadline", { ascending: true })
-    .limit(100)
-    .returns<
-      Array<{
-        id: string;
-        tracking_code: string;
-        sla_deadline: string;
-        sla_duration_minutes: number;
-      }>
-    >();
+  const BATCH_SIZE = 100;
+  const MAX_BATCHES = 3;
 
-  if (error || !candidates) {
-    return {
-      ok: false,
-      configured: true,
-      checked: 0,
-      escalated: 0,
-      alreadyEscalated: 0,
-      skipped: 0,
-      failed: 1,
-      escalatedCodes: [],
-      ranAt,
-    };
-  }
-
+  let checked = 0;
   let escalated = 0;
   let alreadyEscalated = 0;
   let skipped = 0;
   let failed = 0;
+  let hasMore = false;
   const escalatedCodes: string[] = [];
 
-  for (const ticket of candidates) {
-    const reason = "Melewati batas waktu SLA 100%";
-    const payload = {
-      source: actorId ? "admin_manual_run" : "scheduler",
-      sla_deadline: ticket.sla_deadline,
-      reason,
-    };
+  for (let batch = 0; batch < MAX_BATCHES; batch += 1) {
+    const { data: candidates, error } = await admin
+      .from("tickets")
+      .select("id, tracking_code, sla_deadline, sla_duration_minutes")
+      .in("status", ["NEW", "ACCEPTED", "IN_PROGRESS"])
+      .eq("is_escalated", false)
+      .lte("sla_deadline", ranAt)
+      .order("sla_deadline", { ascending: true })
+      .limit(BATCH_SIZE)
+      .returns<
+        Array<{
+          id: string;
+          tracking_code: string;
+          sla_deadline: string;
+          sla_duration_minutes: number;
+        }>
+      >();
 
-    const { data: rows, error: rpcErr, conflict } =
-      await runWithAuditChainRetry({
-        ticketId: ticket.id,
-        actorId,
-        eventType: "ESCALATED",
-        payload,
-        execute: async ({ expectedSeq, prevHash, currentHash, nowIso }) => {
-          const res = await admin.rpc("admin_escalate_ticket_atomic", {
-            p_ticket_id: ticket.id,
-            p_actor_id: actorId,
-            p_reason: reason,
-            p_audit_payload: payload,
-            p_prev_hash: prevHash,
-            p_current_hash: currentHash,
-            p_expected_seq: expectedSeq,
-            p_now: nowIso,
-          });
-          return {
-            data: res.data as Array<{ result_status: string }> | null,
-            error: res.error
-              ? { code: res.error.code, message: res.error.message }
-              : null,
-          };
-        },
-      });
-
-    if (conflict || rpcErr || !rows || rows.length === 0) {
-      failed += 1;
-      continue;
+    if (error || !candidates) {
+      return {
+        ok: false,
+        configured: true,
+        checked,
+        escalated,
+        alreadyEscalated,
+        skipped,
+        failed: failed + 1,
+        hasMore: false,
+        escalatedCodes,
+        ranAt,
+      };
     }
 
-    const status = rows[0].result_status;
-    if (status === "OK") {
-      escalated += 1;
-      escalatedCodes.push(ticket.tracking_code);
-    } else if (status === "ALREADY_ESCALATED") {
-      alreadyEscalated += 1;
-    } else {
-      skipped += 1;
+    if (candidates.length === 0) {
+      break;
+    }
+
+    checked += candidates.length;
+    let batchProgressed = 0;
+
+    for (const ticket of candidates) {
+      const reason = "Melewati batas waktu SLA 100%";
+      const payload = {
+        source: actorId ? "admin_manual_run" : "scheduler",
+        sla_deadline: ticket.sla_deadline,
+        reason,
+      };
+
+      const { data: rows, error: rpcErr, conflict } =
+        await runWithAuditChainRetry({
+          ticketId: ticket.id,
+          actorId,
+          eventType: "ESCALATED",
+          payload,
+          execute: async ({ expectedSeq, prevHash, currentHash, nowIso }) => {
+            const res = await admin.rpc("admin_escalate_ticket_atomic", {
+              p_ticket_id: ticket.id,
+              p_actor_id: actorId,
+              p_reason: reason,
+              p_audit_payload: payload,
+              p_prev_hash: prevHash,
+              p_current_hash: currentHash,
+              p_expected_seq: expectedSeq,
+              p_now: nowIso,
+            });
+            return {
+              data: res.data as Array<{ result_status: string }> | null,
+              error: res.error
+                ? { code: res.error.code, message: res.error.message }
+                : null,
+            };
+          },
+        });
+
+      if (conflict || rpcErr || !rows || rows.length === 0) {
+        failed += 1;
+        continue;
+      }
+
+      const status = rows[0].result_status;
+      if (status === "OK") {
+        escalated += 1;
+        batchProgressed += 1;
+        escalatedCodes.push(ticket.tracking_code);
+      } else if (status === "ALREADY_ESCALATED") {
+        alreadyEscalated += 1;
+        batchProgressed += 1;
+      } else {
+        skipped += 1;
+      }
+    }
+
+    if (candidates.length < BATCH_SIZE || batchProgressed === 0) {
+      break;
+    }
+    if (batch === MAX_BATCHES - 1) {
+      hasMore = true;
     }
   }
 
   return {
     ok: failed === 0,
     configured: true,
-    checked: candidates.length,
+    checked,
     escalated,
     alreadyEscalated,
     skipped,
     failed,
+    hasMore,
     escalatedCodes,
     ranAt,
   };

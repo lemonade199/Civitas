@@ -87,6 +87,7 @@ Salin `.env.example` menjadi `.env.local` dan isi kredensial project Supabase An
    - `supabase/migrations/202612040004_sprint3_officer_rpcs.sql`
    - `supabase/migrations/202612040005_sprint3_hardening.sql`
    - `supabase/migrations/202612040006_sprint4_admin_sla_escalation.sql`
+   - `supabase/migrations/202612050007_audit_security_hardening.sql`
 3. Jalankan `supabase/seed.sql` untuk mengisi data awal 5 instansi, `triage_rules`, dan `system_settings`.
 4. Buat user pertama di **Authentication → Users**, lalu masukkan baris `ADMIN` / `OFFICER` ke `public.profiles` sesuai petunjuk komentar di bagian bawah `supabase/seed.sql`.
 

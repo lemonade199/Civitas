@@ -1,0 +1,222 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { deflateSync } from "node:zlib";
+import {
+  getTrustedClientIpFromHeaders,
+  getSupportFingerprint,
+} from "../src/lib/server/rate-limit.ts";
+import {
+  isPdfSafeFromCompressedStreams,
+  readFormDataWithByteLimit,
+  stripImageMetadata,
+} from "../src/lib/server/media-sanitize.ts";
+import { detectEvidenceMimeFromBytes } from "../src/lib/validations/report.ts";
+import { verifyCronSecret } from "../src/lib/validations/admin.ts";
+import { isSameOriginRequest } from "../src/lib/server/origin.ts";
+
+// 1. DB-SEC-02: x-real-ip & x-forwarded-for proxy trust hardening
+const spoofHeaders = new Headers({
+  "x-real-ip": "1.2.3.4",
+  "x-forwarded-for": "5.6.7.8",
+});
+assert.equal(
+  getTrustedClientIpFromHeaders(spoofHeaders, { NODE_ENV: "production" }),
+  "unknown-ip",
+);
+assert.equal(
+  getTrustedClientIpFromHeaders(spoofHeaders, {
+    NODE_ENV: "production",
+    TRUST_PROXY: "true",
+  }),
+  "1.2.3.4",
+);
+
+// 2. DB-SEC-03: Support fingerprint fail-closed in production & no service-role fallback
+const fpReq = new Request("https://civitas.example/api/reports/CIV-2026-ABC234/support", {
+  headers: { "x-vercel-forwarded-for": "203.0.113.10" },
+});
+assert.equal(
+  getSupportFingerprint(fpReq, {
+    NODE_ENV: "production",
+    VERCEL: "1",
+    SUPABASE_SERVICE_ROLE_KEY: "service-role-secret-should-never-be-reused-as-hmac",
+  } as NodeJS.ProcessEnv),
+  null,
+);
+assert.equal(
+  getSupportFingerprint(fpReq, {
+    NODE_ENV: "production",
+    VERCEL: "1",
+    SUPPORT_FINGERPRINT_SECRET: "too-short-secret",
+  } as NodeJS.ProcessEnv),
+  null,
+);
+const validFp = getSupportFingerprint(fpReq, {
+  NODE_ENV: "production",
+  VERCEL: "1",
+  SUPPORT_FINGERPRINT_SECRET: "a-very-strong-32-plus-char-fingerprint-secret",
+} as NodeJS.ProcessEnv);
+assert.ok(validFp && /^[0-9a-f]{64}$/.test(validFp));
+
+// 3. DB-SEC-04: PDF /ObjStm, compressed FlateDecode stream, EXIF stripping, & chunked body cap
+const objStmPdf = Buffer.from("%PDF-1.5\n1 0 obj << /Type /ObjStm >> endobj");
+assert.equal(detectEvidenceMimeFromBytes(objStmPdf), null);
+
+const compressedMalicious = deflateSync(
+  Buffer.from("1 0 obj << /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>"),
+);
+const flatePdf = Buffer.concat([
+  Buffer.from("%PDF-1.4\n1 0 obj << /Filter /FlateDecode >>\nstream\n"),
+  compressedMalicious,
+  Buffer.from("\nendstream\nendobj\n%%EOF"),
+]);
+assert.notEqual(detectEvidenceMimeFromBytes(flatePdf), null);
+assert.equal(isPdfSafeFromCompressedStreams(flatePdf), false);
+
+const compressedSafe = deflateSync(Buffer.from("BT /F1 12 Tf (Laporan Jalan) Tj ET"));
+const safePdf = Buffer.concat([
+  Buffer.from("%PDF-1.4\n1 0 obj << /Filter /FlateDecode >>\nstream\n"),
+  compressedSafe,
+  Buffer.from("\nendstream\nendobj\n%%EOF"),
+]);
+assert.equal(isPdfSafeFromCompressedStreams(safePdf), true);
+
+// JPEG EXIF APP1 + COM stripping
+const fakeJpegWithExif = Buffer.concat([
+  Buffer.from([0xff, 0xd8]), // SOI
+  Buffer.from([0xff, 0xe1, 0x00, 0x08]), // APP1 length 8
+  Buffer.from("Exif\0\0", "latin1"),
+  Buffer.from([0xff, 0xfe, 0x00, 0x06]), // COM length 6
+  Buffer.from("GPS!", "latin1"),
+  Buffer.from([0xff, 0xda, 0x00, 0x04, 0x11, 0x22, 0xff, 0xd9]), // SOS + EOI
+]);
+const cleanedJpeg = stripImageMetadata(fakeJpegWithExif, "image/jpeg");
+assert.equal(cleanedJpeg[0], 0xff);
+assert.equal(cleanedJpeg[1], 0xd8);
+assert.equal(cleanedJpeg.includes(Buffer.from("Exif")), false);
+assert.equal(cleanedJpeg.includes(Buffer.from("GPS!")), false);
+assert.equal(cleanedJpeg[cleanedJpeg.length - 2], 0xff);
+assert.equal(cleanedJpeg[cleanedJpeg.length - 1], 0xd9);
+
+// PNG eXIf + tEXt stripping
+const pngChunk = (type: string, data: Buffer): Buffer => {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const crc = Buffer.alloc(4);
+  return Buffer.concat([len, Buffer.from(type, "ascii"), data, crc]);
+};
+const fakePng = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  pngChunk("IHDR", Buffer.alloc(13)),
+  pngChunk("eXIf", Buffer.from("secret-gps-exif")),
+  pngChunk("tEXt", Buffer.from("Author\0Phone")),
+  pngChunk("IDAT", Buffer.from([1, 2, 3, 4])),
+  pngChunk("IEND", Buffer.alloc(0)),
+]);
+const cleanedPng = stripImageMetadata(fakePng, "image/png");
+assert.equal(cleanedPng.includes(Buffer.from("secret-gps-exif")), false);
+assert.equal(cleanedPng.includes(Buffer.from("Author")), false);
+assert.equal(cleanedPng.includes(Buffer.from("IHDR")), true);
+assert.equal(cleanedPng.includes(Buffer.from("IDAT")), true);
+assert.equal(cleanedPng.includes(Buffer.from("IEND")), true);
+
+// WebP EXIF stripping
+const vp8xData = Buffer.alloc(10);
+vp8xData[0] = 0x08; // EXIF bit set
+const webpBody = Buffer.concat([
+  Buffer.from("VP8X", "ascii"),
+  Buffer.from([10, 0, 0, 0]),
+  vp8xData,
+  Buffer.from("EXIF", "ascii"),
+  Buffer.from([6, 0, 0, 0]),
+  Buffer.from("GPSDAT"),
+  Buffer.from("VP8 ", "ascii"),
+  Buffer.from([4, 0, 0, 0]),
+  Buffer.from([1, 2, 3, 4]),
+]);
+const webpHeader = Buffer.alloc(12);
+webpHeader.write("RIFF", 0, "ascii");
+webpHeader.writeUInt32LE(4 + webpBody.length, 4);
+webpHeader.write("WEBP", 8, "ascii");
+const fakeWebp = Buffer.concat([webpHeader, webpBody]);
+const cleanedWebp = stripImageMetadata(fakeWebp, "image/webp");
+assert.equal(cleanedWebp.includes(Buffer.from("GPSDAT")), false);
+assert.equal(cleanedWebp.includes(Buffer.from("VP8 ")), true);
+assert.equal(cleanedWebp[20] & 0x0c, 0);
+
+// Chunked stream byte limit without Content-Length
+const oversizedStream = new ReadableStream<Uint8Array>({
+  start(controller) {
+    controller.enqueue(new Uint8Array(600));
+    controller.enqueue(new Uint8Array(600));
+    controller.close();
+  },
+});
+const chunkedReq = new Request("http://localhost/api/reports", {
+  method: "POST",
+  headers: { "content-type": "multipart/form-data; boundary=x" },
+  body: oversizedStream,
+  duplex: "half",
+} as RequestInit);
+const limitRes = await readFormDataWithByteLimit(chunkedReq, 1024);
+assert.equal(limitRes.ok, false);
+if (!limitRes.ok) {
+  assert.equal(limitRes.status, 413);
+}
+
+// 4. DB-SEC-05: Cron secret requires >= 32 chars
+assert.equal(
+  verifyCronSecret("Bearer short-23-char-secret", "short-23-char-secret"),
+  false,
+);
+assert.equal(
+  verifyCronSecret(
+    "Bearer 12345678901234567890123456789012",
+    "12345678901234567890123456789012",
+  ),
+  true,
+);
+
+// 5. DB-SEC-10: Production CSRF ignores untrusted Host when NEXT_PUBLIC_APP_URL is set
+assert.equal(
+  isSameOriginRequest(
+    new Request("https://civitas.go.id/api/reports", {
+      method: "POST",
+      headers: {
+        host: "evil.example",
+        origin: "https://evil.example",
+      },
+    }),
+    {
+      NODE_ENV: "production",
+      NEXT_PUBLIC_APP_URL: "https://civitas.go.id",
+    } as NodeJS.ProcessEnv,
+  ),
+  false,
+);
+
+// 6. Verify migration 0007 SQL constructs exist
+const migSql = fs.readFileSync(
+  path.join(
+    process.cwd(),
+    "supabase/migrations/202612050007_audit_security_hardening.sql",
+  ),
+  "utf8",
+);
+for (const expected of [
+  "check_rate_limit_atomic",
+  "idx_tickets_updated_at_desc",
+  "idx_ticket_events_first_response",
+  "idx_tickets_escalated_order",
+  "idx_tickets_open_created_desc",
+  "idx_audit_logs_created_at_desc",
+  "idx_audit_logs_actor_id",
+  "IS NOT DISTINCT FROM OLD.updated_at",
+  "Target agency is inactive",
+  "role = 'ADMIN' AND agency_id IS NULL",
+]) {
+  assert.ok(migSql.includes(expected), `Missing SQL construct: ${expected}`);
+}
+
+console.log("Security hardening checks passed.");
