@@ -419,4 +419,24 @@ for (const relPath of [
   );
 }
 
+// MED-04: Atomic last-active-ADMIN protection via FOR UPDATE RPC
+const med04MigrationSql = fs.readFileSync(
+  path.join(
+    process.cwd(),
+    "supabase/migrations/202612050010_protect_last_active_admin.sql",
+  ),
+  "utf8",
+);
+assert.ok(med04MigrationSql.includes("admin_update_profile_atomic"));
+assert.ok(med04MigrationSql.includes("FOR UPDATE"));
+assert.ok(med04MigrationSql.includes("LAST_ADMIN"));
+assert.ok(med04MigrationSql.includes("SET search_path = public"));
+assert.ok(med04MigrationSql.includes("REVOKE ALL"));
+assert.ok(
+  med04MigrationSql.includes("GRANT EXECUTE") &&
+    med04MigrationSql.includes("TO service_role"),
+);
+assert.ok(userPatchSrc.includes('admin.rpc(\n    "admin_update_profile_atomic"'));
+assert.ok(userPatchSrc.includes('"LAST_ADMIN"'));
+
 console.log("Security hardening checks passed.");

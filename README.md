@@ -90,6 +90,7 @@ Salin `.env.example` menjadi `.env.local` dan isi kredensial project Supabase An
    - `supabase/migrations/202612050007_audit_security_hardening.sql`
    - `supabase/migrations/202612050008_rate_limits_pruning.sql`
    - `supabase/migrations/202612050009_revoke_user_sessions.sql`
+   - `supabase/migrations/202612050010_protect_last_active_admin.sql`
 3. Jalankan `supabase/seed.sql` untuk mengisi data awal 5 instansi, `triage_rules`, dan `system_settings`.
 4. Buat user pertama di **Authentication → Users**, lalu masukkan baris `ADMIN` / `OFFICER` ke `public.profiles` sesuai petunjuk komentar di bagian bawah `supabase/seed.sql`.
 

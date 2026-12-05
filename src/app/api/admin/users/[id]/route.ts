@@ -136,31 +136,41 @@ export async function PATCH(
     }
   }
 
-  const updates: {
-    full_name?: string;
-    role?: UserRole;
-    agency_id?: string | null;
-    is_active?: boolean;
-  } = {
-    role: nextRole,
-    agency_id: nextAgencyId,
-  };
-  if (parsed.data.fullName !== undefined) {
-    updates.full_name = parsed.data.fullName;
-  }
-  if (parsed.data.isActive !== undefined) {
-    updates.is_active = parsed.data.isActive;
-  }
-
-  const { error: updateErr } = await admin
-    .from("profiles")
-    .update(updates)
-    .eq("id", id);
+  const { data: rpcRows, error: updateErr } = await admin.rpc(
+    "admin_update_profile_atomic",
+    {
+      p_user_id: id,
+      p_full_name: parsed.data.fullName ?? null,
+      p_role: nextRole,
+      p_agency_id: nextAgencyId,
+      p_is_active: nextIsActive,
+    },
+  );
 
   if (updateErr) {
     return NextResponse.json(
       { error: "Gagal memperbarui profil staf." },
       { status: 500, headers: noStore },
+    );
+  }
+
+  const firstRow = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
+  const resultStatus =
+    typeof firstRow === "object" && firstRow !== null && "result_status" in firstRow
+      ? (firstRow as { result_status?: string }).result_status
+      : undefined;
+
+  if (resultStatus === "NOT_FOUND") {
+    return NextResponse.json(
+      { error: "Staf tidak ditemukan." },
+      { status: 404, headers: noStore },
+    );
+  }
+
+  if (resultStatus === "LAST_ADMIN") {
+    return NextResponse.json(
+      { error: "Tidak dapat menonaktifkan atau menurunkan peran ADMIN aktif terakhir." },
+      { status: 409, headers: noStore },
     );
   }
 
