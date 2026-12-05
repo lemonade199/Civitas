@@ -174,6 +174,27 @@ export async function PATCH(
     );
   }
 
+  const rollbackProfile = async (): Promise<boolean> => {
+    const { error: rollbackErr } = await admin.rpc(
+      "admin_update_profile_atomic",
+      {
+        p_user_id: id,
+        p_full_name: existing.full_name,
+        p_role: existing.role,
+        p_agency_id: existing.agency_id,
+        p_is_active: existing.is_active,
+      },
+    );
+    if (rollbackErr) {
+      console.error("[admin/users] profile rollback failed", {
+        userId: id,
+        message: rollbackErr.message,
+      });
+      return false;
+    }
+    return true;
+  };
+
   if (parsed.data.isActive === false) {
     const { error: banErr } = await admin.auth.admin.updateUserById(id, {
       ban_duration: "876000h",
@@ -183,6 +204,15 @@ export async function PATCH(
         userId: id,
         message: banErr.message,
       });
+      const rolledBack = await rollbackProfile();
+      return NextResponse.json(
+        {
+          error: rolledBack
+            ? "Gagal memblokir akun di layanan autentikasi. Perubahan dibatalkan; silakan coba lagi."
+            : "Profil dinonaktifkan, tetapi blokir autentikasi dan rollback gagal. Periksa akun secara manual.",
+        },
+        { status: 502, headers: noStore },
+      );
     }
     const { error: revokeErr } = await admin.rpc(
       "admin_revoke_user_sessions",
@@ -193,6 +223,14 @@ export async function PATCH(
         userId: id,
         message: revokeErr.message,
       });
+      return NextResponse.json(
+        {
+          ok: true,
+          warning:
+            "Akun berhasil dinonaktifkan dan diblokir, tetapi pencabutan sesi aktif gagal. Akses akan tetap ditolak pada permintaan berikutnya.",
+        },
+        { status: 200, headers: noStore },
+      );
     }
   } else if (parsed.data.isActive === true) {
     const { error: unbanErr } = await admin.auth.admin.updateUserById(id, {
@@ -203,6 +241,15 @@ export async function PATCH(
         userId: id,
         message: unbanErr.message,
       });
+      const rolledBack = await rollbackProfile();
+      return NextResponse.json(
+        {
+          error: rolledBack
+            ? "Gagal membuka blokir akun di layanan autentikasi. Reaktivasi dibatalkan; silakan coba lagi."
+            : "Profil diaktifkan, tetapi pembukaan blokir autentikasi dan rollback gagal. Periksa akun secara manual.",
+        },
+        { status: 502, headers: noStore },
+      );
     }
   }
 

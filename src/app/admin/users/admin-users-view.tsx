@@ -184,14 +184,19 @@ export function AdminUsersView({ data }: { data: AdminUsersData }) {
       });
       const json = (await res.json().catch(() => null)) as {
         error?: string;
+        warning?: string;
       } | null;
       if (!res.ok) {
         setError(json?.error ?? "Gagal mengubah status akun.");
+        router.refresh();
         return;
       }
       setFeedback(
         `Akun ${u.fullName} kini berstatus ${!u.isActive ? "Aktif" : "Nonaktif"}.`,
       );
+      if (json?.warning) {
+        setError(json.warning);
+      }
       router.refresh();
     } catch {
       setError("Terjadi gangguan koneksi ke server.");

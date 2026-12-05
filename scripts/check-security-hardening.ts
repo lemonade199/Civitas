@@ -664,4 +664,10 @@ const pkgJson = JSON.parse(
 assert.ok(pkgJson.scripts?.["test:http"]?.includes("check-http-contracts.ts"));
 assert.ok(pkgJson.scripts?.["test:live"]?.includes("check-live-supabase.ts"));
 
+// AUD-01: Auth vs DB split-brain rollback & explicit error/warning handling in PATCH /api/admin/users/[id]
+assert.ok(userPatchSrc.includes("rollbackProfile"));
+assert.ok(userPatchSrc.includes("status: 502"));
+assert.ok(userPatchSrc.includes("warning:"));
+assert.ok(adminUsersViewSrc.includes("json?.warning"));
+
 console.log("Security hardening checks passed.");
