@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { addMyReport } from "@/lib/my-reports";
+import { fetchWithTimeout } from "@/lib/client/fetch-with-timeout";
 import { formatSlaMinutesLabel } from "@/lib/sla";
 import { PriorityBadge } from "@/components/shared/status-badges";
 import {
@@ -182,7 +183,7 @@ export function ReportForm({
       setTriageLoading(true);
       setTriageError(null);
       try {
-        const res = await fetch("/api/reports/triage-preview", {
+        const res = await fetchWithTimeout("/api/reports/triage-preview", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -317,7 +318,7 @@ export function ReportForm({
     setSupportingCode(trackingCode);
     setSupportError(null);
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `/api/reports/${encodeURIComponent(trackingCode)}/support`,
         { method: "POST" },
       );
@@ -395,10 +396,11 @@ export function ReportForm({
             : `rpt-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
       idempotencyKeyRef.current = { fingerprint, key: idempotencyKey };
 
-      const res = await fetch("/api/reports", {
+      const res = await fetchWithTimeout("/api/reports", {
         method: "POST",
         headers: { "Idempotency-Key": idempotencyKey },
         body,
+        timeoutMs: 30_000,
       });
       const json = (await res.json().catch(() => null)) as
         | (Partial<SubmittedReportSummary> & {

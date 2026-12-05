@@ -545,4 +545,47 @@ for (const relPath of [
   );
 }
 
+// MED-06: Public report & track views use fetchWithTimeout (no bare await fetch)
+for (const relPath of [
+  "src/app/report/report-form.tsx",
+  "src/app/track/[code]/track-detail-view.tsx",
+]) {
+  const src = fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
+  assert.ok(
+    src.includes("fetchWithTimeout"),
+    `Expected fetchWithTimeout in ${relPath}`,
+  );
+  assert.equal(
+    src.includes("await fetch("),
+    false,
+    `Unexpected bare await fetch( in ${relPath}`,
+  );
+}
+
+const originalGlobalFetch = globalThis.fetch;
+globalThis.fetch = ((_input: RequestInfo | URL, init?: RequestInit) =>
+  new Promise<Response>((_resolve, reject) => {
+    const sig = init?.signal;
+    if (sig?.aborted) {
+      reject(new DOMException("The operation was aborted.", "AbortError"));
+      return;
+    }
+    sig?.addEventListener(
+      "abort",
+      () => {
+        reject(new DOMException("The operation was aborted.", "AbortError"));
+      },
+      { once: true },
+    );
+  })) as typeof globalThis.fetch;
+
+try {
+  await assert.rejects(
+    () => fetchWithTimeout("http://localhost/hang", { timeoutMs: 25 }),
+    (err: unknown) => err instanceof Error && err.name === "AbortError",
+  );
+} finally {
+  globalThis.fetch = originalGlobalFetch;
+}
+
 console.log("Security hardening checks passed.");

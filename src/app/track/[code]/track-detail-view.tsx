@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getSlaMetrics, type SlaMode } from "@/lib/sla";
+import { fetchWithTimeout } from "@/lib/client/fetch-with-timeout";
 import type { PublicAuditVerificationResponse } from "@/lib/server/audit-logs";
 import { formatWibDateTime, type PublicTicketDetail } from "@/lib/public-tracking";
 import {
@@ -90,7 +91,7 @@ export function TrackDetailView({
     setSupportError(null);
 
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `/api/reports/${encodeURIComponent(ticket.trackingCode)}/support`,
         { method: "POST" },
       );
@@ -433,7 +434,7 @@ export function TrackDetailView({
                     setVerifyingAudit(true);
                     setAuditCheckError(null);
                     try {
-                      const res = await fetch(
+                      const res = await fetchWithTimeout(
                         `/api/reports/${encodeURIComponent(ticket.trackingCode)}/verify-audit`,
                       );
                       const json = (await res.json().catch(() => ({}))) as
