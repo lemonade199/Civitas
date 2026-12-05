@@ -33,3 +33,6 @@ Thumbs.db
 
 # Testing / Coverage
 coverage/
+
+# QA Artifacts
+qa-artifacts/
