@@ -288,4 +288,31 @@ const setUpdatedAtPattern =
 assert.match(migSql, setUpdatedAtPattern);
 assert.match(mig0008Sql, setUpdatedAtPattern);
 
+// 9. HIGH-01: Verify broken signOut(uuid) removed & session revocation RPC wired
+const userPatchSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/admin/users/[id]/route.ts"),
+  "utf8",
+);
+assert.equal(userPatchSrc.includes("admin.auth.admin.signOut("), false);
+assert.ok(userPatchSrc.includes("admin_revoke_user_sessions"));
+
+const mig0009Sql = fs.readFileSync(
+  path.join(
+    process.cwd(),
+    "supabase/migrations/202612050009_revoke_user_sessions.sql",
+  ),
+  "utf8",
+);
+for (const expected of [
+  "admin_revoke_user_sessions",
+  "SET search_path = public, auth",
+  "REVOKE ALL ON FUNCTION public.admin_revoke_user_sessions",
+  "GRANT EXECUTE ON FUNCTION public.admin_revoke_user_sessions",
+]) {
+  assert.ok(
+    mig0009Sql.includes(expected),
+    `Missing migration 0009 SQL construct: ${expected}`,
+  );
+}
+
 console.log("Security hardening checks passed.");

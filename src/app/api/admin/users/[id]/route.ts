@@ -167,11 +167,14 @@ export async function PATCH(
         message: banErr.message,
       });
     }
-    const { error: signOutErr } = await admin.auth.admin.signOut(id, "global");
-    if (signOutErr) {
+    const { error: revokeErr } = await admin.rpc(
+      "admin_revoke_user_sessions",
+      { p_user_id: id },
+    );
+    if (revokeErr) {
       console.error("[admin/users] failed to revoke deactivated staff sessions", {
         userId: id,
-        message: signOutErr.message,
+        message: revokeErr.message,
       });
     }
   } else if (parsed.data.isActive === true) {
