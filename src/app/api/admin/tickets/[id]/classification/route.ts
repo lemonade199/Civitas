@@ -107,24 +107,42 @@ export async function POST(
     );
   }
 
-  const auditPayload = {
-    old_category: ticketRes.data.category,
-    new_category: parsed.data.category,
-    old_priority: ticketRes.data.priority,
-    new_priority: parsed.data.priority,
-    old_urgency_score: ticketRes.data.urgency_score,
-    new_urgency_score: parsed.data.urgencyScore,
-    old_agency_id: ticketRes.data.agency_id,
-    new_agency_id: parsed.data.agencyId,
-    reason: parsed.data.reason,
-  };
-
   const { data: rows, error: rpcErr, conflict } = await runWithAuditChainRetry({
     ticketId: ticketRes.data.id,
     actorId: gate.staff.id,
     eventType: "CLASSIFICATION_CHANGED",
-    payload: auditPayload,
-    execute: async ({ expectedSeq, prevHash, currentHash, nowIso }) => {
+    payload: async (attempt) => {
+      let current = ticketRes.data!;
+      if (attempt > 0) {
+        const { data: fresh } = await admin
+          .from("tickets")
+          .select("id, status, category, priority, urgency_score, agency_id")
+          .eq("id", ticketRes.data!.id)
+          .maybeSingle<{
+            id: string;
+            status: TicketStatus;
+            category: string;
+            priority: TicketPriority;
+            urgency_score: number;
+            agency_id: string;
+          }>();
+        if (fresh) {
+          current = fresh;
+        }
+      }
+      return {
+        old_category: current.category,
+        new_category: parsed.data.category,
+        old_priority: current.priority,
+        new_priority: parsed.data.priority,
+        old_urgency_score: current.urgency_score,
+        new_urgency_score: parsed.data.urgencyScore,
+        old_agency_id: current.agency_id,
+        new_agency_id: parsed.data.agencyId,
+        reason: parsed.data.reason,
+      };
+    },
+    execute: async ({ expectedSeq, prevHash, currentHash, nowIso, payload }) => {
       const res = await admin.rpc("admin_update_classification_atomic", {
         p_ticket_id: ticketRes.data!.id,
         p_actor_id: gate.staff.id,
@@ -133,7 +151,7 @@ export async function POST(
         p_urgency_score: parsed.data.urgencyScore,
         p_agency_id: parsed.data.agencyId,
         p_reason: parsed.data.reason,
-        p_audit_payload: auditPayload,
+        p_audit_payload: payload,
         p_prev_hash: prevHash,
         p_current_hash: currentHash,
         p_expected_seq: expectedSeq,

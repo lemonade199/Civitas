@@ -649,12 +649,17 @@ export async function runWithAuditChainRetry<T>(params: {
   ticketId: string;
   actorId: string | null;
   eventType: string;
-  payload: Record<string, unknown>;
+  payload:
+    | Record<string, unknown>
+    | ((
+        attempt: number,
+      ) => Record<string, unknown> | Promise<Record<string, unknown>>);
   execute: (ctx: {
     expectedSeq: number;
     prevHash: string;
     currentHash: string;
     nowIso: string;
+    payload: Record<string, unknown>;
   }) => Promise<{ data: T | null; error: { code?: string; message: string } | null }>;
 }): Promise<{
   data: T | null;
@@ -683,13 +688,17 @@ export async function runWithAuditChainRetry<T>(params: {
     const prevHash = latestAudit?.current_hash ?? GENESIS_HASH;
     const expectedSeq = prevSeq + 1;
     const nowIso = new Date().toISOString();
+    const attemptPayload =
+      typeof params.payload === "function"
+        ? await params.payload(attempt)
+        : params.payload;
     const currentHash = computeAuditHash({
       ticketId: params.ticketId,
       actorId: params.actorId,
       prevHash,
       sequenceNumber: expectedSeq,
       eventType: params.eventType,
-      payload: params.payload,
+      payload: attemptPayload,
       createdAt: nowIso,
     });
 
@@ -698,6 +707,7 @@ export async function runWithAuditChainRetry<T>(params: {
       prevHash,
       currentHash,
       nowIso,
+      payload: attemptPayload,
     });
 
     if (result.error?.code === "23505") {

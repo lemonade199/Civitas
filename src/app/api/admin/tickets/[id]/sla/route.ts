@@ -91,28 +91,45 @@ export async function POST(
     settings.slaMode,
   ).toISOString();
 
-  const auditPayload = {
-    old_sla_duration_minutes: ticket.sla_duration_minutes,
-    new_sla_duration_minutes: parsed.data.slaDurationMinutes,
-    old_sla_deadline: ticket.sla_deadline,
-    new_sla_deadline: newDeadlineIso,
-    sla_mode: settings.slaMode,
-    reason: parsed.data.reason,
-  };
-
   const { data: rows, error: rpcErr, conflict } = await runWithAuditChainRetry({
     ticketId: ticket.id,
     actorId: gate.staff.id,
     eventType: "SLA_CHANGED",
-    payload: auditPayload,
-    execute: async ({ expectedSeq, prevHash, currentHash, nowIso }) => {
+    payload: async (attempt) => {
+      let current = ticket;
+      if (attempt > 0) {
+        const { data: fresh } = await admin
+          .from("tickets")
+          .select("id, status, created_at, sla_duration_minutes, sla_deadline")
+          .eq("id", ticket.id)
+          .maybeSingle<{
+            id: string;
+            status: TicketStatus;
+            created_at: string;
+            sla_duration_minutes: number;
+            sla_deadline: string;
+          }>();
+        if (fresh) {
+          current = fresh;
+        }
+      }
+      return {
+        old_sla_duration_minutes: current.sla_duration_minutes,
+        new_sla_duration_minutes: parsed.data.slaDurationMinutes,
+        old_sla_deadline: current.sla_deadline,
+        new_sla_deadline: newDeadlineIso,
+        sla_mode: settings.slaMode,
+        reason: parsed.data.reason,
+      };
+    },
+    execute: async ({ expectedSeq, prevHash, currentHash, nowIso, payload }) => {
       const res = await admin.rpc("admin_update_ticket_sla_atomic", {
         p_ticket_id: ticket.id,
         p_actor_id: gate.staff.id,
         p_new_sla_duration_minutes: parsed.data.slaDurationMinutes,
         p_new_sla_deadline: newDeadlineIso,
         p_reason: parsed.data.reason,
-        p_audit_payload: auditPayload,
+        p_audit_payload: payload,
         p_prev_hash: prevHash,
         p_current_hash: currentHash,
         p_expected_seq: expectedSeq,
