@@ -84,6 +84,10 @@ const nextConfig: NextConfig = {
         source: "/api/officer/:path*",
         headers: [{ key: "Cache-Control", value: "no-store" }],
       },
+      {
+        source: "/api/reports/:path*",
+        headers: [{ key: "Cache-Control", value: "no-store" }],
+      },
     ];
   },
 };

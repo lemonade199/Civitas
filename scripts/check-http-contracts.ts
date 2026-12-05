@@ -129,6 +129,10 @@ async function main() {
       headers: evilOrigin,
     });
     assert.equal(csrfReports.status, 403);
+    assert.ok(
+      (csrfReports.headers.get("cache-control") ?? "").includes("no-store"),
+      "Expected Cache-Control: no-store on POST /api/reports 403",
+    );
 
     const csrfSupport = await fetch(
       `${baseUrl}/api/reports/CVT-2026-0001/support`,
@@ -273,6 +277,27 @@ async function main() {
     assert.ok(
       badIdempotencyRes.status === 400 || badIdempotencyRes.status === 503,
       `Expected 400/503 on invalid Idempotency-Key, got ${badIdempotencyRes.status}`,
+    );
+    assert.ok(
+      (badIdempotencyRes.headers.get("cache-control") ?? "").includes(
+        "no-store",
+      ),
+      "Expected Cache-Control: no-store on POST /api/reports",
+    );
+
+    const invalidReportCodeRes = await fetch(
+      `${baseUrl}/api/reports/INVALID!!`,
+    );
+    assert.ok(
+      invalidReportCodeRes.status === 400 ||
+        invalidReportCodeRes.status === 503,
+      `Expected 400/503 on GET /api/reports/INVALID!!, got ${invalidReportCodeRes.status}`,
+    );
+    assert.ok(
+      (invalidReportCodeRes.headers.get("cache-control") ?? "").includes(
+        "no-store",
+      ),
+      "Expected Cache-Control: no-store on GET /api/reports/[code] error",
     );
 
     console.log("HTTP contract checks passed.");
