@@ -81,6 +81,20 @@ async function verifyDemoChainInBrowser(
   ticketId: string,
   entries: DemoAuditRecord[],
 ): Promise<AuditChainVerificationResult> {
+  if (entries.length === 0) {
+    return {
+      ticketId,
+      valid: false,
+      totalEvents: 0,
+      verifiedEvents: 0,
+      firstBrokenSequence: null,
+      failureReason: "EMPTY_CHAIN",
+      latestSequence: 0,
+      latestHash: null,
+      entries: [],
+    };
+  }
+
   const sorted = [...entries].sort(
     (a, b) => a.sequenceNumber - b.sequenceNumber,
   );
@@ -279,7 +293,71 @@ export function DemoPortalView({
     setNotice("Dataset simulasi berhasil direset ke kondisi awal (35 tiket).");
   };
 
-  const handleCreateDemoReport = (e: React.FormEvent) => {
+  const appendDemoAuditEntry = async (params: {
+    ticketId: string;
+    trackingCode: string;
+    sequenceNumber: number;
+    eventType: string;
+    actorId: string | null;
+    createdAt: string;
+    payloadExtra?: Record<string, unknown>;
+  }) => {
+    const existingChain = auditLogs
+      .filter((l) => l.ticketId === params.ticketId)
+      .sort((a, b) => a.sequenceNumber - b.sequenceNumber);
+    const prevHash =
+      existingChain.length > 0
+        ? existingChain[existingChain.length - 1].currentHash
+        : DEMO_GENESIS_HASH;
+    const payload: Record<string, unknown> = {
+      trackingCode: params.trackingCode,
+      sequence: params.sequenceNumber,
+      eventType: params.eventType,
+      ...(params.payloadExtra ?? {}),
+    };
+
+    let currentHash = DEMO_GENESIS_HASH;
+    if (typeof crypto !== "undefined" && crypto.subtle) {
+      const canonical = canonicalizeClientJson({
+        ticketId: params.ticketId,
+        actorId: params.actorId,
+        prevHash,
+        sequenceNumber: params.sequenceNumber,
+        eventType: params.eventType,
+        payload,
+        createdAt: new Date(params.createdAt).toISOString(),
+      });
+      currentHash = await sha256HexBrowser(canonical);
+    }
+
+    const newRecord: DemoAuditRecord = {
+      id: `demo-aud-live-${params.trackingCode}-${params.sequenceNumber}`,
+      ticketId: params.ticketId,
+      sequenceNumber: params.sequenceNumber,
+      eventType: params.eventType,
+      payload,
+      actorId: params.actorId,
+      prevHash,
+      currentHash,
+      createdAt: params.createdAt,
+    };
+
+    const nextChain = [...existingChain, newRecord];
+    setAuditLogs((prev) => [...prev, newRecord]);
+
+    if (typeof crypto !== "undefined" && crypto.subtle) {
+      const nextVerification = await verifyDemoChainInBrowser(
+        params.ticketId,
+        nextChain,
+      );
+      setVerifications((prev) => ({
+        ...prev,
+        [params.ticketId]: nextVerification,
+      }));
+    }
+  };
+
+  const handleCreateDemoReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (reportTitle.trim().length < 8 || reportDesc.trim().length < 15) {
       setNotice("Isi judul (min 8 karakter) dan deskripsi (min 15 karakter).");
@@ -340,6 +418,15 @@ export function DemoPortalView({
     };
 
     setTickets((prev) => [newTicket, ...prev]);
+    await appendDemoAuditEntry({
+      ticketId: newId,
+      trackingCode: code,
+      sequenceNumber: 1,
+      eventType: "TICKET_CREATED",
+      actorId: null,
+      createdAt: createdIso,
+      payloadExtra: { category: reportCategory, priority: triage.priority },
+    });
     setSelectedTrackCode(code);
     setReportTitle("");
     setReportDesc("");
@@ -359,12 +446,25 @@ export function DemoPortalView({
     );
   };
 
-  const handleOfficerStatus = (ticketId: string, nextStatus: TicketStatus) => {
+  const handleOfficerStatus = async (
+    ticketId: string,
+    nextStatus: TicketStatus,
+  ) => {
+    const targetTicket = tickets.find((t) => t.id === ticketId);
+    if (!targetTicket) return;
+
     const stamp = new Date(nowMs).toISOString();
+    const seq = targetTicket.events.length + 1;
+    const eventType =
+      nextStatus === "ACCEPTED"
+        ? "TICKET_RECEIVED"
+        : nextStatus === "COMPLETED"
+          ? "COMPLETED"
+          : "STATUS_CHANGED";
+
     setTickets((prev) =>
       prev.map((t) => {
         if (t.id !== ticketId) return t;
-        const seq = t.events.length + 1;
         return {
           ...t,
           status: nextStatus,
@@ -375,12 +475,7 @@ export function DemoPortalView({
             {
               id: `evt-${t.trackingCode}-${seq}`,
               sequenceNumber: seq,
-              eventType:
-                nextStatus === "ACCEPTED"
-                  ? "TICKET_RECEIVED"
-                  : nextStatus === "COMPLETED"
-                    ? "COMPLETED"
-                    : "STATUS_CHANGED",
+              eventType,
               actorId: "demo-officer",
               actorName: activeRole.label,
               publicNote: `Status diubah menjadi ${STATUS_LABELS[nextStatus]} (simulasi).`,
@@ -391,12 +486,21 @@ export function DemoPortalView({
         };
       }),
     );
+    await appendDemoAuditEntry({
+      ticketId: targetTicket.id,
+      trackingCode: targetTicket.trackingCode,
+      sequenceNumber: seq,
+      eventType,
+      actorId: "demo-officer",
+      createdAt: stamp,
+      payloadExtra: { status: nextStatus },
+    });
     setNotice(
       `Status tiket diperbarui menjadi ${STATUS_LABELS[nextStatus]} dalam memori demo.`,
     );
   };
 
-  const handleOfficerTransfer = (ticket: DemoTicket) => {
+  const handleOfficerTransfer = async (ticket: DemoTicket) => {
     const toAgencyId = transferTargetMap[ticket.id];
     const reason = (transferReasonMap[ticket.id] ?? "").trim();
     if (!toAgencyId || toAgencyId === ticket.agencyId) {
@@ -409,10 +513,10 @@ export function DemoPortalView({
     }
     const stamp = new Date(nowMs).toISOString();
     const targetName = agencyMap.get(toAgencyId)?.name ?? toAgencyId;
+    const seq = ticket.events.length + 1;
     setTickets((prev) =>
       prev.map((t) => {
         if (t.id !== ticket.id) return t;
-        const seq = t.events.length + 1;
         // Notice: slaDeadline and slaDurationMinutes are NEVER reset on transfer!
         return {
           ...t,
@@ -435,6 +539,15 @@ export function DemoPortalView({
         };
       }),
     );
+    await appendDemoAuditEntry({
+      ticketId: ticket.id,
+      trackingCode: ticket.trackingCode,
+      sequenceNumber: seq,
+      eventType: "TRANSFERRED",
+      actorId: "demo-officer",
+      createdAt: stamp,
+      payloadExtra: { toAgencyId },
+    });
     setNotice(
       `Tiket ${ticket.trackingCode} dialihkan ke ${targetName}. Batas SLA asli tetap dipertahankan.`,
     );
@@ -446,6 +559,10 @@ export function DemoPortalView({
       const chain = auditLogs.filter((l) => l.ticketId === ticketId);
       const result = await verifyDemoChainInBrowser(ticketId, chain);
       setVerifications((prev) => ({ ...prev, [ticketId]: result }));
+    } catch {
+      setNotice(
+        "Verifikasi Web Crypto SHA-256 tidak tersedia pada konteks HTTP non-HTTPS ini.",
+      );
     } finally {
       setVerifyingId(null);
     }
@@ -1056,9 +1173,9 @@ export function DemoPortalView({
                       <>
                         <ShieldAlert className="h-4 w-4 text-destructive" />
                         <span>
-                          Manipulasi Terdeteksi pada Sequence #
-                          {selectedAuditVerification.firstBrokenSequence} (
-                          {selectedAuditVerification.failureReason})
+                          {selectedAuditVerification.failureReason === "EMPTY_CHAIN"
+                            ? "Belum ada event audit tercatat untuk tiket ini (EMPTY_CHAIN)"
+                            : `Manipulasi Terdeteksi pada Sequence #${selectedAuditVerification.firstBrokenSequence ?? "-"} (${selectedAuditVerification.failureReason ?? "UNKNOWN"})`}
                         </span>
                       </>
                     )}

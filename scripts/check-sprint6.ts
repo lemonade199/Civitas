@@ -131,4 +131,12 @@ const demoSrc = fs.readFileSync(
 );
 assert.equal(demoSrc.includes("useCivitas"), false);
 
+// 6. HIGH-06: Live demo mutations append chained SHA-256 audit entries and handle EMPTY_CHAIN
+const demoViewSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/demo/demo-portal-view.tsx"),
+  "utf8",
+);
+assert.ok(demoViewSrc.includes("appendDemoAuditEntry"));
+assert.ok(demoViewSrc.includes("EMPTY_CHAIN"));
+
 console.log("Sprint 6 checks passed.");
