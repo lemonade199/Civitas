@@ -72,22 +72,62 @@ export async function PATCH(
   }
 
   if (parsed.data.isActive === false) {
-    const { count, error: countErr } = await admin
-      .from("tickets")
-      .select("id", { count: "exact", head: true })
-      .eq("agency_id", id)
-      .in("status", ["NEW", "ACCEPTED", "IN_PROGRESS"]);
+    const [openTicketsRes, activeOfficersRes, otherActiveAgenciesRes] =
+      await Promise.all([
+        admin
+          .from("tickets")
+          .select("id", { count: "exact", head: true })
+          .eq("agency_id", id)
+          .in("status", ["NEW", "ACCEPTED", "IN_PROGRESS"]),
+        admin
+          .from("profiles")
+          .select("id", { count: "exact", head: true })
+          .eq("agency_id", id)
+          .eq("role", "OFFICER")
+          .eq("is_active", true),
+        admin
+          .from("agencies")
+          .select("id", { count: "exact", head: true })
+          .eq("is_active", true)
+          .neq("id", id),
+      ]);
 
-    if (countErr) {
+    if (
+      openTicketsRes.error ||
+      activeOfficersRes.error ||
+      otherActiveAgenciesRes.error
+    ) {
       return NextResponse.json(
-        { error: "Gagal memeriksa tiket aktif instansi." },
+        { error: "Gagal memeriksa ketergantungan instansi." },
         { status: 500, headers: noStore },
       );
     }
-    if ((count ?? 0) > 0) {
+
+    const openTicketCount = openTicketsRes.count ?? 0;
+    if (openTicketCount > 0) {
       return NextResponse.json(
         {
-          error: `Instansi masih memiliki ${count} tiket aktif. Alihkan atau selesaikan tiket sebelum menonaktifkan instansi.`,
+          error: `Instansi masih memiliki ${openTicketCount} tiket aktif. Alihkan atau selesaikan tiket sebelum menonaktifkan instansi.`,
+        },
+        { status: 409, headers: noStore },
+      );
+    }
+
+    const activeOfficerCount = activeOfficersRes.count ?? 0;
+    if (activeOfficerCount > 0) {
+      return NextResponse.json(
+        {
+          error: `Instansi masih memiliki ${activeOfficerCount} petugas aktif. Pindahkan atau nonaktifkan petugas terlebih dahulu sebelum menonaktifkan instansi.`,
+        },
+        { status: 409, headers: noStore },
+      );
+    }
+
+    if ((otherActiveAgenciesRes.count ?? 0) === 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Minimal harus terdapat 1 instansi aktif agar pelaporan publik tetap dapat beroperasi.",
         },
         { status: 409, headers: noStore },
       );

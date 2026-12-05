@@ -395,4 +395,13 @@ assert.equal(cleanedProgJpeg.includes(Buffer.from([0xdd, 0xee])), true);
 assert.equal(cleanedProgJpeg[cleanedProgJpeg.length - 2], 0xff);
 assert.equal(cleanedProgJpeg[cleanedProgJpeg.length - 1], 0xd9);
 
+// HIGH-03: Agency deactivation guards active officers & last active agency; officer deactivation avoids 404 deadlock
+const agencyPatchSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/admin/agencies/[id]/route.ts"),
+  "utf8",
+);
+assert.ok(agencyPatchSrc.includes('.eq("role", "OFFICER")'));
+assert.ok(agencyPatchSrc.includes('.neq("id", id)'));
+assert.ok(userPatchSrc.includes("nextIsActive || agencyChanged"));
+
 console.log("Security hardening checks passed.");

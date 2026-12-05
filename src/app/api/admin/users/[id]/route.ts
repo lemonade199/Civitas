@@ -101,6 +101,9 @@ export async function PATCH(
         ? parsed.data.agencyId
         : existing.agency_id;
 
+  const nextIsActive = parsed.data.isActive ?? existing.is_active;
+  const agencyChanged = nextAgencyId !== existing.agency_id;
+
   if (nextRole === "OFFICER" && !nextAgencyId) {
     return NextResponse.json(
       { error: "Petugas (OFFICER) wajib ditugaskan ke instansi aktif." },
@@ -108,7 +111,11 @@ export async function PATCH(
     );
   }
 
-  if (nextRole === "OFFICER" && nextAgencyId) {
+  if (
+    nextRole === "OFFICER" &&
+    nextAgencyId &&
+    (nextIsActive || agencyChanged)
+  ) {
     const { data: agency, error: agErr } = await admin
       .from("agencies")
       .select("id, is_active")
