@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   if (!contentType.toLowerCase().includes("application/json")) {
     return NextResponse.json(
       { error: "Content-Type harus application/json." },
-      { status: 400, headers: NO_STORE },
+      { status: 415, headers: NO_STORE },
     );
   }
 

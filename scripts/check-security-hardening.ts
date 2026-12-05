@@ -468,4 +468,24 @@ const reportFormSrc = fs.readFileSync(
 );
 assert.ok(reportFormSrc.includes("Idempotency-Key"));
 
+// LOW-04: Minor API consistency (triage rule reactivation check, 415 status, no-store on support)
+const triageRulePatchSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/admin/triage-rules/[id]/route.ts"),
+  "utf8",
+);
+assert.ok(triageRulePatchSrc.includes("parsed.data.isActive === true"));
+assert.ok(triageRulePatchSrc.includes("agency.is_active"));
+
+const auditVerifySrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/admin/audit-logs/verify/route.ts"),
+  "utf8",
+);
+assert.ok(auditVerifySrc.includes("status: 415"));
+
+const supportPostSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/reports/[code]/support/route.ts"),
+  "utf8",
+);
+assert.ok(supportPostSrc.includes('"Cache-Control": "no-store"'));
+
 console.log("Security hardening checks passed.");

@@ -52,11 +52,34 @@ export async function PATCH(
   }
 
   const admin = createAdminClient();
-  if (parsed.data.agencyId) {
+  let agencyIdToVerify = parsed.data.agencyId;
+  if (!agencyIdToVerify && parsed.data.isActive === true) {
+    const { data: existingRule, error: ruleLookupErr } = await admin
+      .from("triage_rules")
+      .select("agency_id")
+      .eq("id", id)
+      .maybeSingle<{ agency_id: string }>();
+
+    if (ruleLookupErr) {
+      return NextResponse.json(
+        { error: "Gagal memeriksa aturan klasifikasi." },
+        { status: 500, headers: noStore },
+      );
+    }
+    if (!existingRule) {
+      return NextResponse.json(
+        { error: "Aturan klasifikasi tidak ditemukan." },
+        { status: 404, headers: noStore },
+      );
+    }
+    agencyIdToVerify = existingRule.agency_id;
+  }
+
+  if (agencyIdToVerify) {
     const { data: agency, error: agErr } = await admin
       .from("agencies")
       .select("id, is_active")
-      .eq("id", parsed.data.agencyId)
+      .eq("id", agencyIdToVerify)
       .maybeSingle<{ id: string; is_active: boolean }>();
 
     if (agErr) {
