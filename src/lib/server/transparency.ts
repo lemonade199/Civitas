@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAllPages } from "@/lib/server/pagination";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { getRuntimeSettings } from "@/lib/server/settings";
 import { getSlaMetrics, type SlaMode } from "@/lib/sla";
@@ -73,24 +74,34 @@ export async function getPublicTransparencyData(): Promise<TransparencyDashboard
   const admin = createAdminClient();
   const settings = await getRuntimeSettings(admin);
 
-  const [agenciesRes, ticketsRes] = await Promise.all([
+  let exactTicketCount: number | null = null;
+  const [agenciesRes, ticketsPageRes] = await Promise.all([
     admin
       .from("agencies")
       .select("id, name, code, is_active")
       .order("name", { ascending: true })
       .returns<RawTransparencyAgencyRow[]>(),
-    admin
-      .from("tickets")
-      .select(
-        "id, agency_id, category, priority, status, sla_duration_minutes, sla_deadline, is_escalated, transfer_count, completed_at, created_at, updated_at",
-        { count: "exact" },
-      )
-      .order("created_at", { ascending: false })
-      .limit(MAX_PUBLIC_ANALYTICS_TICKETS)
-      .returns<RawTransparencyTicketRow[]>(),
+    fetchAllPages<RawTransparencyTicketRow>(
+      async (from, to) => {
+        const res = await admin
+          .from("tickets")
+          .select(
+            "id, agency_id, category, priority, status, sla_duration_minutes, sla_deadline, is_escalated, transfer_count, completed_at, created_at, updated_at",
+            from === 0 ? { count: "exact" } : undefined,
+          )
+          .order("created_at", { ascending: false })
+          .range(from, to)
+          .returns<RawTransparencyTicketRow[]>();
+        if (from === 0 && typeof res.count === "number") {
+          exactTicketCount = res.count;
+        }
+        return { data: res.data, error: res.error };
+      },
+      { maxRows: MAX_PUBLIC_ANALYTICS_TICKETS },
+    ),
   ]);
 
-  if (agenciesRes.error || ticketsRes.error) {
+  if (agenciesRes.error || ticketsPageRes.error) {
     return {
       configured: true,
       loadError: true,
@@ -103,22 +114,28 @@ export async function getPublicTransparencyData(): Promise<TransparencyDashboard
     };
   }
 
-  const rawTickets = ticketsRes.data ?? [];
-  const totalCount = ticketsRes.count ?? rawTickets.length;
-  const truncated = totalCount > rawTickets.length;
+  const rawTickets = ticketsPageRes.data;
+  const totalCount = exactTicketCount ?? rawTickets.length;
+  const truncated =
+    ticketsPageRes.truncated || totalCount > rawTickets.length;
 
   const firstResponseMap = new Map<string, string>();
   const ticketIds = rawTickets.map((t) => t.id);
 
   for (let i = 0; i < ticketIds.length; i += 200) {
     const chunk = ticketIds.slice(i, i + 200);
-    const { data: eventsData, error: eventsError } = await admin
-      .from("ticket_events")
-      .select("ticket_id, created_at")
-      .in("ticket_id", chunk)
-      .in("event_type", [...RESPONSE_EVENT_TYPES])
-      .order("created_at", { ascending: true })
-      .returns<RawFirstResponseEventRow[]>();
+    const { data: eventsData, error: eventsError } =
+      await fetchAllPages<RawFirstResponseEventRow>((from, to) =>
+        admin
+          .from("ticket_events")
+          .select("ticket_id, created_at")
+          .in("ticket_id", chunk)
+          .in("event_type", [...RESPONSE_EVENT_TYPES])
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to)
+          .returns<RawFirstResponseEventRow[]>(),
+      );
 
     if (eventsError) {
       return {
@@ -133,7 +150,7 @@ export async function getPublicTransparencyData(): Promise<TransparencyDashboard
       };
     }
 
-    for (const ev of eventsData ?? []) {
+    for (const ev of eventsData) {
       if (!firstResponseMap.has(ev.ticket_id)) {
         firstResponseMap.set(ev.ticket_id, ev.created_at);
       }

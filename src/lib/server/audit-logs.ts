@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAllPages } from "@/lib/server/pagination";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import {
   getAuditFailureLabel,
@@ -136,6 +137,28 @@ function toAuditRecord(row: RawAuditLogRow): AuditLogRecord {
   };
 }
 
+const AUDIT_LOG_SELECT_FIELDS =
+  "id, ticket_id, sequence_number, event_type, payload, actor_id, prev_hash, current_hash, created_at";
+
+async function fetchAuditLogsForTicketIds(
+  admin: ReturnType<typeof createAdminClient>,
+  ticketIds: string[],
+) {
+  if (ticketIds.length === 0) {
+    return { data: [] as RawAuditLogRow[], error: null, truncated: false };
+  }
+  return fetchAllPages<RawAuditLogRow>((from, to) =>
+    admin
+      .from("audit_logs")
+      .select(AUDIT_LOG_SELECT_FIELDS)
+      .in("ticket_id", ticketIds)
+      .order("ticket_id", { ascending: true })
+      .order("sequence_number", { ascending: true })
+      .range(from, to)
+      .returns<RawAuditLogRow[]>(),
+  );
+}
+
 export async function getAdminAuditLogsData(): Promise<AdminAuditLogsData> {
   const fetchedAtMs = Date.now();
   if (!isSupabaseAdminConfigured()) {
@@ -195,15 +218,10 @@ export async function getAdminAuditLogsData(): Promise<AdminAuditLogsData> {
   }
 
   const ticketIds = ticketRows.map((t) => t.id);
-  const { data: rawLogs, error: logsError } = await admin
-    .from("audit_logs")
-    .select(
-      "id, ticket_id, sequence_number, event_type, payload, actor_id, prev_hash, current_hash, created_at",
-    )
-    .in("ticket_id", ticketIds)
-    .order("ticket_id", { ascending: true })
-    .order("sequence_number", { ascending: true })
-    .returns<RawAuditLogRow[]>();
+  const { data: logsData, error: logsError } = await fetchAuditLogsForTicketIds(
+    admin,
+    ticketIds,
+  );
 
   if (logsError) {
     return {
@@ -218,8 +236,6 @@ export async function getAdminAuditLogsData(): Promise<AdminAuditLogsData> {
       logs: [],
     };
   }
-
-  const logsData = rawLogs ?? [];
   const actorIds = Array.from(
     new Set(
       logsData
@@ -350,14 +366,7 @@ export async function verifyTicketAuditById(ticketId: string): Promise<{
       .select("id, tracking_code")
       .eq("id", ticketId)
       .maybeSingle<{ id: string; tracking_code: string }>(),
-    admin
-      .from("audit_logs")
-      .select(
-        "id, ticket_id, sequence_number, event_type, payload, actor_id, prev_hash, current_hash, created_at",
-      )
-      .eq("ticket_id", ticketId)
-      .order("sequence_number", { ascending: true })
-      .returns<RawAuditLogRow[]>(),
+    fetchAuditLogsForTicketIds(admin, [ticketId]),
   ]);
 
   if (ticketRes.error || logsRes.error) {
@@ -421,21 +430,14 @@ export async function verifyAllTicketAudits(): Promise<{
 
   for (let i = 0; i < tickets.length; i += 100) {
     const chunkIds = tickets.slice(i, i + 100).map((t) => t.id);
-    const { data: chunkLogs, error: logsError } = await admin
-      .from("audit_logs")
-      .select(
-        "id, ticket_id, sequence_number, event_type, payload, actor_id, prev_hash, current_hash, created_at",
-      )
-      .in("ticket_id", chunkIds)
-      .order("ticket_id", { ascending: true })
-      .order("sequence_number", { ascending: true })
-      .returns<RawAuditLogRow[]>();
+    const { data: chunkLogs, error: logsError } =
+      await fetchAuditLogsForTicketIds(admin, chunkIds);
 
     if (logsError) {
       throw new Error("Gagal memuat rantai audit log.");
     }
 
-    for (const row of chunkLogs ?? []) {
+    for (const row of chunkLogs) {
       totalEvents += 1;
       const list = logsByTicket.get(row.ticket_id) ?? [];
       list.push(toAuditRecord(row));
@@ -499,14 +501,7 @@ export async function simulateTicketAuditTamper(
       .select("id, tracking_code")
       .eq("id", ticketId)
       .maybeSingle<{ id: string; tracking_code: string }>(),
-    admin
-      .from("audit_logs")
-      .select(
-        "id, ticket_id, sequence_number, event_type, payload, actor_id, prev_hash, current_hash, created_at",
-      )
-      .eq("ticket_id", ticketId)
-      .order("sequence_number", { ascending: true })
-      .returns<RawAuditLogRow[]>(),
+    fetchAuditLogsForTicketIds(admin, [ticketId]),
   ]);
 
   if (ticketRes.error || logsRes.error) {
@@ -557,14 +552,10 @@ export async function verifyPublicTicketAuditByCode(
     return { status: "not_found" };
   }
 
-  const { data: logsData, error: logsError } = await admin
-    .from("audit_logs")
-    .select(
-      "id, ticket_id, sequence_number, event_type, payload, actor_id, prev_hash, current_hash, created_at",
-    )
-    .eq("ticket_id", ticketRow.id)
-    .order("sequence_number", { ascending: true })
-    .returns<RawAuditLogRow[]>();
+  const { data: logsData, error: logsError } = await fetchAuditLogsForTicketIds(
+    admin,
+    [ticketRow.id],
+  );
 
   if (logsError) {
     return { status: "error" };

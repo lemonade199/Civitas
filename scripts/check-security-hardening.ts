@@ -14,6 +14,7 @@ import {
 import { detectEvidenceMimeFromBytes } from "../src/lib/validations/report.ts";
 import { verifyCronSecret } from "../src/lib/validations/admin.ts";
 import { isSameOriginRequest } from "../src/lib/server/origin.ts";
+import { fetchAllPages } from "../src/lib/server/pagination.ts";
 
 // 1. DB-SEC-02: x-real-ip & x-forwarded-for proxy trust hardening
 const spoofHeaders = new Headers({
@@ -218,5 +219,44 @@ for (const expected of [
 ]) {
   assert.ok(migSql.includes(expected), `Missing SQL construct: ${expected}`);
 }
+
+// 7. CRIT-01: fetchAllPages prevents silent PostgREST 1000-row truncation
+const dataset2350 = Array.from({ length: 2350 }, (_, idx) => idx + 1);
+let callsMulti = 0;
+const resMulti = await fetchAllPages<number>(async (from, to) => {
+  callsMulti += 1;
+  return { data: dataset2350.slice(from, to + 1), error: null };
+});
+assert.equal(resMulti.error, null);
+assert.equal(resMulti.truncated, false);
+assert.equal(resMulti.data.length, 2350);
+assert.equal(callsMulti, 3);
+
+const dataset2000 = Array.from({ length: 2000 }, (_, idx) => idx + 1);
+const resExact = await fetchAllPages<number>(async (from, to) => ({
+  data: dataset2000.slice(from, to + 1),
+  error: null,
+}));
+assert.equal(resExact.error, null);
+assert.equal(resExact.truncated, false);
+assert.equal(resExact.data.length, 2000);
+
+const resCapped = await fetchAllPages<number>(
+  async (from, to) => ({
+    data: dataset2350.slice(from, to + 1),
+    error: null,
+  }),
+  { maxRows: 2000 },
+);
+assert.equal(resCapped.error, null);
+assert.equal(resCapped.data.length, 2000);
+assert.equal(resCapped.truncated, true);
+
+const resErr = await fetchAllPages<number>(async (from, to) => {
+  if (from > 0) return { data: null, error: { message: "db error" } };
+  return { data: dataset2350.slice(from, to + 1), error: null };
+});
+assert.ok(resErr.error);
+assert.equal(resErr.data.length, 0);
 
 console.log("Security hardening checks passed.");
