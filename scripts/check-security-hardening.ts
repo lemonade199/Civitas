@@ -341,4 +341,19 @@ for (const relPath of [
   );
 }
 
+// MED-02: Non-Flate filters & comment stream desync blocked
+for (const filterName of ["ASCIIHexDecode", "ASCII85Decode", "LZWDecode"]) {
+  const blockedFilterPdf = Buffer.from(
+    `%PDF-1.4\n1 0 obj << /Filter /${filterName} >>\nstream\n41\nendstream`,
+  );
+  assert.equal(detectEvidenceMimeFromBytes(blockedFilterPdf), null);
+}
+
+const commentDesyncPdf = Buffer.concat([
+  Buffer.from("%PDF-1.4\n% decoy stream\n1 0 obj << /Filter /FlateDecode >>\nstream\n"),
+  compressedMalicious,
+  Buffer.from("\nendstream\nendobj\n%%EOF"),
+]);
+assert.equal(isPdfSafeFromCompressedStreams(commentDesyncPdf), false);
+
 console.log("Security hardening checks passed.");

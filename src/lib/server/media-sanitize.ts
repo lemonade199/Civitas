@@ -1,7 +1,7 @@
 import { inflateRawSync, inflateSync } from "node:zlib";
 
 const DANGEROUS_PDF_TOKEN_REGEX =
-  /\/(JavaScript|JS|OpenAction|Launch|AA|SubmitForm|ImportData|GoToR|RichMedia|EmbeddedFile|XFA|AcroForm|ObjStm)\b/i;
+  /\/(JavaScript|JS|OpenAction|Launch|AA|SubmitForm|ImportData|GoToR|RichMedia|EmbeddedFile|XFA|AcroForm|ObjStm|ASCIIHexDecode|ASCII85Decode|LZWDecode|RunLengthDecode|Crypt)\b/i;
 const DANGEROUS_PDF_HEX_NAME_REGEX = /\/[A-Za-z0-9]*#[0-9a-f]{2}/i;
 const MAX_DECOMPRESSED_STREAM_BYTES = 2 * 1024 * 1024;
 
@@ -27,6 +27,24 @@ export function isPdfSafeFromCompressedStreams(bytes: Uint8Array): boolean {
     const streamIdx = latin1.indexOf("stream", cursor);
     if (streamIdx === -1) break;
 
+    if (streamIdx > 0) {
+      const prevChar = latin1[streamIdx - 1];
+      if (!/[\s>]/.test(prevChar)) {
+        cursor = streamIdx + 6;
+        continue;
+      }
+    }
+
+    const lineStart = Math.max(
+      latin1.lastIndexOf("\n", streamIdx),
+      latin1.lastIndexOf("\r", streamIdx),
+    );
+    const linePrefix = latin1.slice(lineStart + 1, streamIdx);
+    if (linePrefix.includes("%")) {
+      cursor = streamIdx + 6;
+      continue;
+    }
+
     let dataStart = streamIdx + 6;
     if (bytes[dataStart] === 0x0d && bytes[dataStart + 1] === 0x0a) {
       dataStart += 2;
@@ -48,6 +66,7 @@ export function isPdfSafeFromCompressedStreams(bytes: Uint8Array): boolean {
       dataEnd -= 1;
     }
 
+    let decompressedMatched = false;
     if (dataEnd > dataStart) {
       const slice = bytes.subarray(dataStart, dataEnd);
       for (const inflateFn of [inflateSync, inflateRawSync]) {
@@ -58,6 +77,7 @@ export function isPdfSafeFromCompressedStreams(bytes: Uint8Array): boolean {
           if (hasDangerousPdfTokens(out.toString("latin1"))) {
             return false;
           }
+          decompressedMatched = true;
           break;
         } catch (err) {
           const msg = err instanceof Error ? err.message.toLowerCase() : "";
@@ -72,7 +92,7 @@ export function isPdfSafeFromCompressedStreams(bytes: Uint8Array): boolean {
       }
     }
 
-    cursor = endIdx + 9;
+    cursor = decompressedMatched ? endIdx + 9 : streamIdx + 6;
   }
 
   return true;
