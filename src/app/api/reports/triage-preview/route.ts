@@ -81,7 +81,7 @@ export async function POST(request: Request) {
       .eq("is_active", true)
       .order("urgency_score", { ascending: false })
       .order("keyword", { ascending: true }),
-    title.length >= 4
+    title.length >= 8
       ? admin
           .from("tickets")
           .select(

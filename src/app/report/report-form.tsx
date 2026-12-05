@@ -797,7 +797,7 @@ export function ReportForm({
                       <button
                         type="button"
                         onClick={() => removeFile(item.id)}
-                        className="rounded p-1 text-destructive hover:bg-destructive/10 cursor-pointer"
+                        className="rounded p-1 text-destructive hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                         aria-label={`Hapus ${item.file.name}`}
                       >
                         <Trash2 className="h-4 w-4" />

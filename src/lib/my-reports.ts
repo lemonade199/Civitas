@@ -36,7 +36,7 @@ export function addMyReport(code: string): void {
   if (typeof window === "undefined") return;
   try {
     const clean = code.trim().toUpperCase();
-    if (!clean) return;
+    if (!TRACKING_CODE_REGEX.test(clean)) return;
     const list = getMyReports().filter((c) => c !== clean);
     window.localStorage.setItem(KEY, JSON.stringify([clean, ...list].slice(0, MAX)));
     notifyChange();

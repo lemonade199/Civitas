@@ -53,6 +53,12 @@ Mesin kata kunci menentukan kategori, instansi, skor urgensi (0–100), dan prio
 ### 3. Pelacakan Publik & Alur Petugas / Admin
 Warga dapat melacak status, SLA, dan catatan publik pada `/track/[code]`, petugas mengelola tiket instansinya di `/officer`, dan administrator memantau SLA lintas instansi, eskalasi otomatis, instansi, staf, aturan klasifikasi, serta pengaturan sistem di `/admin`.
 
+### 4. Transparansi Publik & Verifikasi Integritas Audit SHA-256
+Dashboard `/transparency` menyajikan statistik agregat, waktu respons rata-rata, waktu penyelesaian, tren 7 hari (WIB), dan perbandingan kinerja antarinstansi tanpa membuka identitas pelapor. Admin dapat memverifikasi rantai hash SHA-256 dan menguji deteksi manipulasi di `/admin/audit-logs`, sementara publik dapat memverifikasi integritas tiket pada `/track/[code]`.
+
+### 5. Portal Demo Terisolasi (`/demo`)
+Tersedia lingkungan simulasi terisolasi berisi 35 tiket simulasi across 5 instansi, pengalih peran (`Warga`, `Petugas Dishub/PU/DLH`, `Administrator`), serta kasus uji manipulasi terkontrol (`DEMO-2026-014`). Mode demo nonaktif otomatis di produksi kecuali `ENABLE_DEMO_MODE=true`.
+
 ---
 
 ## Setup Pengembangan Lokal
@@ -93,3 +99,17 @@ pnpm typecheck  # TypeScript check
 pnpm lint       # ESLint
 pnpm build      # Production build
 ```
+
+### Health Check & Deployment ke Vercel
+
+1. Siapkan project Supabase dan jalankan seluruh migrasi SQL (`0001` s.d. `0006`) serta `supabase/seed.sql`.
+2. Konfigurasikan Environment Variables di Vercel:
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `NEXT_PUBLIC_APP_URL`
+   - `SUPPORT_FINGERPRINT_SECRET`
+   - `CRON_SECRET`
+   - `ENABLE_DEMO_MODE=false` (set `true` hanya pada deployment demo/penjurian)
+3. `vercel.json` menjadwalkan cron eskalasi SLA otomatis pada `/api/cron/escalate`.
+4. Endpoint `/api/health` dapat digunakan untuk memverifikasi kesiapan deployment dan status konfigurasi environment.

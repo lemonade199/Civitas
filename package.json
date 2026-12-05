@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/check-rbac.ts && node scripts/check-sprint2.ts && node scripts/check-sprint3.ts && node scripts/check-sprint4.ts && node scripts/check-sprint5.ts"
+    "test": "node scripts/check-rbac.ts && node scripts/check-sprint2.ts && node scripts/check-sprint3.ts && node scripts/check-sprint4.ts && node scripts/check-sprint5.ts && node scripts/check-sprint6.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.10",
