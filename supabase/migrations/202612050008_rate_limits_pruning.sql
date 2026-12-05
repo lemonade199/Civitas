@@ -97,3 +97,17 @@ REVOKE ALL ON FUNCTION public.check_rate_limit_atomic(text, integer, integer)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.check_rate_limit_atomic(text, integer, integer)
   TO service_role;
+
+-- MED-01: Ensure set_updated_at() retains SET search_path = public
+CREATE OR REPLACE FUNCTION public.set_updated_at()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF NEW.updated_at IS NOT DISTINCT FROM OLD.updated_at THEN
+    NEW.updated_at = now();
+  END IF;
+  RETURN NEW;
+END;
+$$;

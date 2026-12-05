@@ -93,6 +93,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_id
 CREATE OR REPLACE FUNCTION public.set_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = public
 AS $$
 BEGIN
   IF NEW.updated_at IS NOT DISTINCT FROM OLD.updated_at THEN

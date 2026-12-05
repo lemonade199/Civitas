@@ -274,11 +274,18 @@ for (const expected of [
   "REVOKE ALL ON FUNCTION public.prune_expired_rate_limits",
   "GRANT EXECUTE ON FUNCTION public.prune_expired_rate_limits",
   "PERFORM public.prune_expired_rate_limits",
+  "CREATE OR REPLACE FUNCTION public.set_updated_at()",
 ]) {
   assert.ok(
     mig0008Sql.includes(expected),
     `Missing migration 0008 SQL construct: ${expected}`,
   );
 }
+
+// MED-01: set_updated_at() in both 0007 and 0008 must set search_path = public
+const setUpdatedAtPattern =
+  /CREATE OR REPLACE FUNCTION public\.set_updated_at\(\)[\s\S]*?SET search_path = public[\s\S]*?AS \$\$/i;
+assert.match(migSql, setUpdatedAtPattern);
+assert.match(mig0008Sql, setUpdatedAtPattern);
 
 console.log("Security hardening checks passed.");
