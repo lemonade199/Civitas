@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { getCurrentStaff } from "@/lib/auth/session";
-import { CivitasProvider } from "@/context/civitas-context";
 import { AppShell } from "@/components/layout/app-shell";
-import { ToastViewport } from "@/components/shared/toast-viewport";
 
 export const metadata: Metadata = {
   title: {
@@ -24,10 +22,7 @@ export default async function RootLayout({
   return (
     <html lang="id">
       <body className="min-h-screen bg-background text-foreground">
-        <CivitasProvider>
-          <AppShell initialStaff={staff}>{children}</AppShell>
-          <ToastViewport />
-        </CivitasProvider>
+        <AppShell initialStaff={staff}>{children}</AppShell>
       </body>
     </html>
   );

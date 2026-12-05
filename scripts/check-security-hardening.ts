@@ -488,4 +488,13 @@ const supportPostSrc = fs.readFileSync(
 );
 assert.ok(supportPostSrc.includes('"Cache-Control": "no-store"'));
 
+// HIGH-07: RootLayout must not wrap the app in unused CivitasProvider or bundle mock-data
+const rootLayoutSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/layout.tsx"),
+  "utf8",
+);
+assert.equal(rootLayoutSrc.includes("CivitasProvider"), false);
+assert.equal(rootLayoutSrc.includes("civitas-context"), false);
+assert.equal(rootLayoutSrc.includes("mock-data"), false);
+
 console.log("Security hardening checks passed.");
