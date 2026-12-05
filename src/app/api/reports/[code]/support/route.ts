@@ -2,11 +2,8 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { isSameOriginRequest } from "@/lib/server/origin";
-import {
-  checkRateLimit,
-  getRateLimitKey,
-  getSupportFingerprint,
-} from "@/lib/server/rate-limit";
+import { getSupportFingerprint } from "@/lib/server/rate-limit";
+import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
 import { TRACKING_CODE_REGEX } from "@/lib/validations/report";
 
 export async function POST(
@@ -27,7 +24,7 @@ export async function POST(
     );
   }
 
-  const rate = checkRateLimit(getRateLimitKey("support", request), 10);
+  const rate = await checkDistributedRateLimit("support", request, 10);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Terlalu banyak permintaan dukungan. Coba sebentar lagi." },
@@ -56,10 +53,18 @@ export async function POST(
     );
   }
 
+  const fingerprint = getSupportFingerprint(request);
+  if (!fingerprint) {
+    return NextResponse.json(
+      { error: "Layanan dukungan belum dikonfigurasi." },
+      { status: 503 },
+    );
+  }
+
   const admin = createAdminClient();
   const { data: rows, error } = await admin.rpc("support_ticket_atomic", {
     p_tracking_code: trackingCode,
-    p_fingerprint: getSupportFingerprint(request),
+    p_fingerprint: fingerprint,
   });
 
   if (error || !Array.isArray(rows) || rows.length === 0) {

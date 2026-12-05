@@ -222,7 +222,7 @@ export function verifyCronSecret(
   authHeader: string | null,
   expectedSecret: string | undefined,
 ): boolean {
-  if (!expectedSecret || expectedSecret.trim().length < 8) {
+  if (!expectedSecret || expectedSecret.trim().length < 32) {
     return false;
   }
   if (!authHeader || !authHeader.startsWith("Bearer ")) {

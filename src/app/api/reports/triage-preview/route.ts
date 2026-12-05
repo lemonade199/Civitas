@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { maskLocationToKelurahan } from "@/lib/public-tracking";
 import { isSameOriginRequest } from "@/lib/server/origin";
-import { checkRateLimit, getRateLimitKey } from "@/lib/server/rate-limit";
+import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
 import { classifyReport, scoreSimilarTickets } from "@/lib/server/triage";
 import { similarQuerySchema } from "@/lib/validations/report";
 import type { Agency, Ticket, TriageRule } from "@/types/database";
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const rate = checkRateLimit(getRateLimitKey("triage-preview", request), 30);
+  const rate = await checkDistributedRateLimit("triage-preview", request, 30);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Terlalu banyak permintaan pratinjau. Coba sebentar lagi." },

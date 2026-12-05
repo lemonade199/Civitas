@@ -60,16 +60,24 @@ export function getTrustedClientIpFromHeaders(
     if (cfIp) return cfIp;
   }
 
-  const realIp = headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
+  if (env.TRUST_PROXY === "true") {
+    const realIp = headers.get("x-real-ip")?.trim();
+    if (realIp) return realIp;
+  }
 
-  const forwarded = headers.get("x-forwarded-for");
-  if (forwarded) {
-    const parts = forwarded
-      .split(",")
-      .map((p) => p.trim())
-      .filter(Boolean);
-    if (parts.length > 0) return parts[parts.length - 1];
+  if (
+    env.VERCEL === "1" ||
+    env.TRUST_PROXY === "true" ||
+    env.NODE_ENV !== "production"
+  ) {
+    const forwarded = headers.get("x-forwarded-for");
+    if (forwarded) {
+      const parts = forwarded
+        .split(",")
+        .map((p) => p.trim())
+        .filter(Boolean);
+      if (parts.length > 0) return parts[parts.length - 1];
+    }
   }
 
   return "unknown-ip";
@@ -94,12 +102,24 @@ export function getRateLimitKey(scope: string, request: Request): string {
   return getRateLimitKeyFromHeaders(scope, request.headers);
 }
 
-export function getSupportFingerprint(request: Request): string {
-  const secret =
-    process.env.SUPPORT_FINGERPRINT_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    "civitas-dev-salt";
+export function getSupportFingerprint(
+  request: Request,
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  const configuredSecret = env.SUPPORT_FINGERPRINT_SECRET?.trim() ?? "";
+  let secret: string | null = null;
+
+  if (configuredSecret.length >= 32) {
+    secret = configuredSecret;
+  } else if (env.NODE_ENV !== "production") {
+    secret = configuredSecret || "civitas-dev-salt";
+  }
+
+  if (!secret) {
+    return null;
+  }
+
   return createHmac("sha256", secret)
-    .update(getTrustedClientIp(request))
+    .update(getTrustedClientIpFromHeaders(request.headers, env))
     .digest("hex");
 }

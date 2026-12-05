@@ -157,5 +157,34 @@ export async function PATCH(
     );
   }
 
+  if (parsed.data.isActive === false) {
+    const { error: banErr } = await admin.auth.admin.updateUserById(id, {
+      ban_duration: "876000h",
+    });
+    if (banErr) {
+      console.error("[admin/users] failed to ban deactivated staff", {
+        userId: id,
+        message: banErr.message,
+      });
+    }
+    const { error: signOutErr } = await admin.auth.admin.signOut(id, "global");
+    if (signOutErr) {
+      console.error("[admin/users] failed to revoke deactivated staff sessions", {
+        userId: id,
+        message: signOutErr.message,
+      });
+    }
+  } else if (parsed.data.isActive === true) {
+    const { error: unbanErr } = await admin.auth.admin.updateUserById(id, {
+      ban_duration: "none",
+    });
+    if (unbanErr) {
+      console.error("[admin/users] failed to unban reactivated staff", {
+        userId: id,
+        message: unbanErr.message,
+      });
+    }
+  }
+
   return NextResponse.json({ ok: true }, { status: 200, headers: noStore });
 }

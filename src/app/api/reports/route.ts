@@ -4,7 +4,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { GENESIS_HASH, computeAuditHash } from "@/lib/server/audit";
 import { isSameOriginRequest } from "@/lib/server/origin";
-import { checkRateLimit, getRateLimitKey } from "@/lib/server/rate-limit";
+import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
+import {
+  isPdfSafeFromCompressedStreams,
+  readFormDataWithByteLimit,
+  stripImageMetadata,
+} from "@/lib/server/media-sanitize";
 import {
   getCachedPublicRateLimit,
   getRuntimeSettings,
@@ -42,7 +47,7 @@ export async function POST(request: Request) {
 
   // Enforce baseline rate limit before any DB call
   const limitPerMin = getCachedPublicRateLimit();
-  const rate = checkRateLimit(getRateLimitKey("report", request), limitPerMin);
+  const rate = await checkDistributedRateLimit("report", request, limitPerMin);
   if (!rate.allowed) {
     return NextResponse.json(
       {
@@ -56,26 +61,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const contentLengthHeader = request.headers.get("content-length");
-  if (contentLengthHeader) {
-    const contentLength = Number(contentLengthHeader);
-    if (Number.isFinite(contentLength) && contentLength > 5 * 1024 * 1024) {
-      return NextResponse.json(
-        { error: "Ukuran total payload melebihi batas." },
-        { status: 413 },
-      );
-    }
-  }
-
-  let formData: FormData;
-  try {
-    formData = await request.formData();
-  } catch {
+  const bodyResult = await readFormDataWithByteLimit(request, 5 * 1024 * 1024);
+  if (!bodyResult.ok) {
     return NextResponse.json(
-      { error: "Format payload laporan tidak valid." },
-      { status: 400 },
+      { error: bodyResult.error },
+      { status: bodyResult.status },
     );
   }
+  const formData = bodyResult.formData;
 
   const getField = (key: string): string => {
     const val = formData.get(key);
@@ -148,9 +141,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const detected = detectEvidenceMimeFromBytes(buffer);
-    if (!detected || (file.type && file.type !== detected.mime)) {
+    const rawBuffer = Buffer.from(await file.arrayBuffer());
+    const detected = detectEvidenceMimeFromBytes(rawBuffer);
+    if (
+      !detected ||
+      (file.type && file.type !== detected.mime) ||
+      (detected.mime === "application/pdf" &&
+        !isPdfSafeFromCompressedStreams(rawBuffer))
+    ) {
       return NextResponse.json(
         {
           error: `Isi file "${file.name}" tidak cocok dengan format JPG, PNG, WebP, atau PDF yang aman.`,
@@ -159,11 +157,12 @@ export async function POST(request: Request) {
       );
     }
 
+    const sanitizedBuffer = stripImageMetadata(rawBuffer, detected.mime);
     preparedFiles.push({
-      buffer,
+      buffer: sanitizedBuffer,
       safeName: buildSafeStoredFileName(file.name, detected.ext),
       mime: detected.mime,
-      size: buffer.byteLength,
+      size: sanitizedBuffer.byteLength,
     });
   }
 

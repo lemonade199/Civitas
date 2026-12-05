@@ -304,7 +304,7 @@ function buildSevenDayTrend(
 
 export function isCronConfigured(): boolean {
   return Boolean(
-    process.env.CRON_SECRET && process.env.CRON_SECRET.trim().length >= 8,
+    process.env.CRON_SECRET && process.env.CRON_SECRET.trim().length >= 32,
   );
 }
 

@@ -227,17 +227,21 @@ assert.equal(
   false,
 );
 
-// 4. Cron Bearer secret verification
+// 4. Cron Bearer secret verification (>= 32 chars required)
+const validCronToken = "super-secret-cron-token-minimum-32-chars";
 assert.equal(
-  verifyCronSecret("Bearer super-secret-cron-token", "super-secret-cron-token"),
+  verifyCronSecret(`Bearer ${validCronToken}`, validCronToken),
   true,
 );
 assert.equal(
-  verifyCronSecret("Bearer wrong-secret-cron-token", "super-secret-cron-token"),
+  verifyCronSecret("Bearer wrong-secret-cron-token-32-chars", validCronToken),
   false,
 );
-assert.equal(verifyCronSecret("super-secret-cron-token", "super-secret-cron-token"), false);
-assert.equal(verifyCronSecret("Bearer short", "short"), false);
+assert.equal(verifyCronSecret(validCronToken, validCronToken), false);
+assert.equal(
+  verifyCronSecret("Bearer too-short-cron-secret", "too-short-cron-secret"),
+  false,
+);
 assert.equal(verifyCronSecret("Bearer anything-here", undefined), false);
 
 console.log("Sprint 4 checks passed");

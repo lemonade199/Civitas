@@ -4,6 +4,11 @@ import { getCurrentStaff } from "@/lib/auth/session";
 import { isSameOriginRequest } from "@/lib/server/origin";
 import { checkRateLimit } from "@/lib/server/rate-limit";
 import {
+  isPdfSafeFromCompressedStreams,
+  readFormDataWithByteLimit,
+  stripImageMetadata,
+} from "@/lib/server/media-sanitize";
+import {
   authorizeOfficerTicket,
   runWithAuditChainRetry,
 } from "@/lib/server/officer";
@@ -52,17 +57,6 @@ export async function POST(
     );
   }
 
-  const contentLengthHeader = request.headers.get("content-length");
-  if (contentLengthHeader) {
-    const contentLength = Number(contentLengthHeader);
-    if (Number.isFinite(contentLength) && contentLength > 5 * 1024 * 1024) {
-      return NextResponse.json(
-        { error: "Ukuran total payload melebihi batas." },
-        { status: 413 },
-      );
-    }
-  }
-
   const { id } = await context.params;
   const authz = await authorizeOfficerTicket(staff, id);
   if (!authz.ok) {
@@ -79,15 +73,14 @@ export async function POST(
     );
   }
 
-  let formData: FormData;
-  try {
-    formData = await request.formData();
-  } catch {
+  const bodyResult = await readFormDataWithByteLimit(request, 5 * 1024 * 1024);
+  if (!bodyResult.ok) {
     return NextResponse.json(
-      { error: "Format payload upload tidak valid." },
-      { status: 400 },
+      { error: bodyResult.error },
+      { status: bodyResult.status },
     );
   }
+  const formData = bodyResult.formData;
 
   const file = formData.get("file");
   if (!(file instanceof File)) {
@@ -118,9 +111,14 @@ export async function POST(
     );
   }
 
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const detected = detectEvidenceMimeFromBytes(buffer);
-  if (!detected || (file.type && file.type !== detected.mime)) {
+  const rawBuffer = Buffer.from(await file.arrayBuffer());
+  const detected = detectEvidenceMimeFromBytes(rawBuffer);
+  if (
+    !detected ||
+    (file.type && file.type !== detected.mime) ||
+    (detected.mime === "application/pdf" &&
+      !isPdfSafeFromCompressedStreams(rawBuffer))
+  ) {
     return NextResponse.json(
       {
         error: `Isi file "${file.name}" tidak cocok dengan format JPG, PNG, WebP, atau PDF yang aman.`,
@@ -128,6 +126,8 @@ export async function POST(
       { status: 400 },
     );
   }
+
+  const buffer = stripImageMetadata(rawBuffer, detected.mime);
 
   const isPublicRaw = formData.get("isPublic");
   const isPublic = isPublicRaw === "true";

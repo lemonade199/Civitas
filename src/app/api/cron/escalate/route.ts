@@ -1,13 +1,28 @@
 import { NextResponse } from "next/server";
 import { runAutomaticEscalation } from "@/lib/server/admin";
+import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { verifyCronSecret } from "@/lib/validations/admin";
 
 async function handleCronEscalate(request: Request) {
   const noStore = { "Cache-Control": "no-store" };
+  const rate = await checkDistributedRateLimit("cron:escalate", request, 10);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Terlalu banyak permintaan scheduler." },
+      {
+        status: 429,
+        headers: {
+          ...noStore,
+          "Retry-After": String(rate.retryAfterSeconds),
+        },
+      },
+    );
+  }
+
   const secret = process.env.CRON_SECRET;
 
-  if (!secret || secret.trim().length < 8 || !isSupabaseAdminConfigured()) {
+  if (!secret || secret.trim().length < 32 || !isSupabaseAdminConfigured()) {
     return NextResponse.json(
       { error: "Layanan scheduler eskalasi belum dikonfigurasi." },
       { status: 503, headers: noStore },

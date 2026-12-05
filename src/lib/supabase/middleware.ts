@@ -94,6 +94,9 @@ export async function updateSession(request: NextRequest) {
 
   const decision = evaluateRouteAccess(pathname, staffInfo, true);
   if (!decision.allow) {
+    if (user && (!staffInfo || !staffInfo.isActive)) {
+      await supabase.auth.signOut();
+    }
     const redirectResponse = NextResponse.redirect(
       new URL(decision.redirectTo, request.url),
     );
