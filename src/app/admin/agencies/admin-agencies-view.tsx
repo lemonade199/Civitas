@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { staffFetch } from "@/lib/client/fetch-with-timeout";
 import type {
@@ -33,6 +33,7 @@ export function AdminAgenciesView({ data }: { data: AdminAgenciesData }) {
     "ALL",
   );
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -66,7 +67,8 @@ export function AdminAgenciesView({ data }: { data: AdminAgenciesData }) {
   }, [data.agencies, search, statusFilter]);
 
   const handleAdd = async () => {
-    if (busy || !name.trim() || !code.trim()) return;
+    if (busyRef.current || busy || !name.trim() || !code.trim()) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     setFeedback(null);
@@ -96,6 +98,7 @@ export function AdminAgenciesView({ data }: { data: AdminAgenciesData }) {
     } catch {
       setError("Terjadi gangguan koneksi ke server.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -109,7 +112,8 @@ export function AdminAgenciesView({ data }: { data: AdminAgenciesData }) {
   };
 
   const handleEdit = async () => {
-    if (busy || !editTarget || !editName.trim()) return;
+    if (busyRef.current || busy || !editTarget || !editName.trim()) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -134,12 +138,14 @@ export function AdminAgenciesView({ data }: { data: AdminAgenciesData }) {
     } catch {
       setError("Terjadi gangguan koneksi ke server.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
   const handleToggleActive = async (ag: AdminAgencySummaryRow) => {
-    if (busy) return;
+    if (busyRef.current || busy) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     setFeedback(null);
@@ -163,6 +169,7 @@ export function AdminAgenciesView({ data }: { data: AdminAgenciesData }) {
     } catch {
       setError("Terjadi gangguan koneksi ke server.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };

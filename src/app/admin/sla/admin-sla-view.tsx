@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { staffFetch } from "@/lib/client/fetch-with-timeout";
@@ -52,6 +52,7 @@ export function AdminSlaView({ data }: { data: AdminSlaData }) {
   const [newMinutes, setNewMinutes] = useState(1440);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -101,7 +102,8 @@ export function AdminSlaView({ data }: { data: AdminSlaData }) {
   };
 
   const handleSaveSla = async () => {
-    if (!editingTicket || busy) return;
+    if (!editingTicket || busyRef.current || busy) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -128,6 +130,7 @@ export function AdminSlaView({ data }: { data: AdminSlaData }) {
     } catch {
       setError("Terjadi gangguan koneksi ke server.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };

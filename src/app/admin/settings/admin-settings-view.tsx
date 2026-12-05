@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { staffFetch } from "@/lib/client/fetch-with-timeout";
 import type { SlaMode } from "@/lib/sla";
@@ -24,12 +24,14 @@ export function AdminSettingsView({ data }: { data: AdminSettingsData }) {
     data.publicRateLimitPerMin,
   );
   const [saving, setSaving] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
+    if (busyRef.current || saving) return;
+    busyRef.current = true;
     setSaving(true);
     setError(null);
     setSavedNotice(null);
@@ -57,6 +59,7 @@ export function AdminSettingsView({ data }: { data: AdminSettingsData }) {
     } catch {
       setError("Terjadi gangguan koneksi saat menyimpan pengaturan.");
     } finally {
+      busyRef.current = false;
       setSaving(false);
     }
   };

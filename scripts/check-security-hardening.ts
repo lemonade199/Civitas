@@ -696,4 +696,16 @@ const officerEvidenceRouteSrc = fs.readFileSync(
 );
 assert.ok(officerEvidenceRouteSrc.includes('"LIMIT_EXCEEDED"'));
 
+// AUD-04: busyRef double-submit guard on remaining 5 Admin views
+for (const relPath of [
+  "src/app/admin/agencies/admin-agencies-view.tsx",
+  "src/app/admin/audit-logs/admin-audit-logs-view.tsx",
+  "src/app/admin/escalations/admin-escalations-view.tsx",
+  "src/app/admin/settings/admin-settings-view.tsx",
+  "src/app/admin/sla/admin-sla-view.tsx",
+]) {
+  const src = fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
+  assert.ok(src.includes("busyRef"), `Expected busyRef in ${relPath}`);
+}
+
 console.log("Security hardening checks passed.");

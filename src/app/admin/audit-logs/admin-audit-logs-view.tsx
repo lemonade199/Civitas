@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { staffFetch } from "@/lib/client/fetch-with-timeout";
 import type {
   AdminAuditLogRow,
@@ -87,6 +87,7 @@ export function AdminAuditLogsView({ data }: { data: AdminAuditLogsData }) {
   const [search, setSearch] = useState("");
   const [eventFilter, setEventFilter] = useState("ALL");
   const [visibleCount, setVisibleCount] = useState(80);
+  const busyRef = useRef(false);
   const [busyMode, setBusyMode] = useState<
     "ticket" | "all" | "simulate_tamper" | null
   >(null);
@@ -149,7 +150,8 @@ export function AdminAuditLogsView({ data }: { data: AdminAuditLogsData }) {
     : null;
 
   const handleVerifyTicket = async () => {
-    if (!selectedTicketId) return;
+    if (!selectedTicketId || busyRef.current) return;
+    busyRef.current = true;
     setBusyMode("ticket");
     setActionError(null);
     try {
@@ -181,11 +183,14 @@ export function AdminAuditLogsView({ data }: { data: AdminAuditLogsData }) {
     } catch {
       setActionError("Terjadi kesalahan jaringan saat memverifikasi audit.");
     } finally {
+      busyRef.current = false;
       setBusyMode(null);
     }
   };
 
   const handleVerifyAll = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusyMode("all");
     setActionError(null);
     try {
@@ -210,12 +215,14 @@ export function AdminAuditLogsView({ data }: { data: AdminAuditLogsData }) {
         "Terjadi kesalahan jaringan saat memverifikasi seluruh audit.",
       );
     } finally {
+      busyRef.current = false;
       setBusyMode(null);
     }
   };
 
   const handleSimulateTamper = async () => {
-    if (!selectedTicketId) return;
+    if (!selectedTicketId || busyRef.current) return;
+    busyRef.current = true;
     setBusyMode("simulate_tamper");
     setActionError(null);
     try {
@@ -246,6 +253,7 @@ export function AdminAuditLogsView({ data }: { data: AdminAuditLogsData }) {
     } catch {
       setActionError("Terjadi kesalahan jaringan saat menjalankan simulasi.");
     } finally {
+      busyRef.current = false;
       setBusyMode(null);
     }
   };

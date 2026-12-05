@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { staffFetch } from "@/lib/client/fetch-with-timeout";
@@ -34,6 +34,7 @@ export function AdminEscalationsView({ data }: { data: AdminEscalationsData }) {
   const router = useRouter();
   const [nowMs, setNowMs] = useState(data.fetchedAtMs);
   const [running, setRunning] = useState(false);
+  const busyRef = useRef(false);
   const [runError, setRunError] = useState<string | null>(null);
   const [runResult, setRunResult] = useState<EscalationRunResult | null>(null);
 
@@ -43,7 +44,8 @@ export function AdminEscalationsView({ data }: { data: AdminEscalationsData }) {
   }, []);
 
   const handleRunEscalation = async () => {
-    if (running) return;
+    if (busyRef.current || running) return;
+    busyRef.current = true;
     setRunning(true);
     setRunError(null);
     setRunResult(null);
@@ -65,6 +67,7 @@ export function AdminEscalationsView({ data }: { data: AdminEscalationsData }) {
     } catch {
       setRunError("Terjadi gangguan koneksi saat menjalankan eskalasi.");
     } finally {
+      busyRef.current = false;
       setRunning(false);
     }
   };
