@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { staffFetch } from "@/lib/client/fetch-with-timeout";
 import { PRIORITY_SLA_MINUTES, formatSlaMinutesLabel } from "@/lib/sla";
@@ -60,6 +60,10 @@ export function AdminTriageRulesView({
   );
 
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [deletingRule, setDeletingRule] = useState<AdminTriageRuleRow | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -113,8 +117,17 @@ export function AdminTriageRulesView({
     setModalOpen(true);
   };
 
+  const inactiveSelectedAgency = useMemo(
+    () =>
+      agencyId
+        ? (data.agencies.find((a) => a.id === agencyId && !a.isActive) ?? null)
+        : null,
+    [agencyId, data.agencies],
+  );
+
   const handleSave = async () => {
-    if (busy || !keyword.trim() || !agencyId) return;
+    if (busyRef.current || busy || !keyword.trim() || !agencyId) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     setFeedback(null);
@@ -153,12 +166,14 @@ export function AdminTriageRulesView({
     } catch {
       setError("Terjadi gangguan koneksi ke server.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
   const handleToggleActive = async (rule: AdminTriageRuleRow) => {
-    if (busy) return;
+    if (busyRef.current || busy) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     setFeedback(null);
@@ -182,12 +197,14 @@ export function AdminTriageRulesView({
     } catch {
       setError("Terjadi gangguan koneksi ke server.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
   const handleDelete = async (rule: AdminTriageRuleRow) => {
-    if (busy) return;
+    if (busyRef.current || busy) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     setFeedback(null);
@@ -203,10 +220,12 @@ export function AdminTriageRulesView({
         return;
       }
       setFeedback(`Aturan "${rule.keyword}" telah dihapus.`);
+      setDeletingRule(null);
       router.refresh();
     } catch {
       setError("Terjadi gangguan koneksi ke server.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -448,7 +467,7 @@ export function AdminTriageRulesView({
                         size="sm"
                         variant="ghost"
                         disabled={busy}
-                        onClick={() => handleDelete(r)}
+                        onClick={() => setDeletingRule(r)}
                         aria-label={`Hapus ${r.keyword}`}
                       >
                         <Trash2 className="h-4 w-4 text-destructive" />
@@ -530,6 +549,12 @@ export function AdminTriageRulesView({
                   onChange={(e) => setAgencyId(e.target.value)}
                   className="h-10 w-full rounded-md border bg-card px-2 text-xs"
                 >
+                  {inactiveSelectedAgency && (
+                    <option value={inactiveSelectedAgency.id}>
+                      {inactiveSelectedAgency.name} (
+                      {inactiveSelectedAgency.code}) (Nonaktif)
+                    </option>
+                  )}
                   {activeAgencies.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name} ({a.code})
@@ -609,6 +634,40 @@ export function AdminTriageRulesView({
               disabled={busy || keyword.trim().length < 2 || !agencyId}
             >
               {busy ? "Menyimpan..." : "Simpan Rule"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deletingRule)}
+        onOpenChange={(open) => !busy && !open && setDeletingRule(null)}
+      >
+        <DialogContent hideCloseButton={busy}>
+          <DialogHeader>
+            <DialogTitle>Hapus Aturan Triage</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Yakin ingin menghapus aturan kata kunci{" "}
+            <span className="font-semibold text-foreground">
+              &ldquo;{deletingRule?.keyword}&rdquo;
+            </span>
+            ? Tindakan ini tidak dapat dibatalkan.
+          </p>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => setDeletingRule(null)}
+            >
+              Batal
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={busy || !deletingRule}
+              onClick={() => deletingRule && handleDelete(deletingRule)}
+            >
+              {busy ? "Menghapus..." : "Hapus Aturan"}
             </Button>
           </DialogFooter>
         </DialogContent>

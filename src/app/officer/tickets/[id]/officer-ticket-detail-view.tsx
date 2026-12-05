@@ -106,6 +106,7 @@ export function OfficerTicketDetailView({
   const [completionUploadedFileKey, setCompletionUploadedFileKey] = useState<
     string | null
   >(null);
+  const busyRef = useRef(false);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 30_000);
@@ -117,6 +118,8 @@ export function OfficerTicketDetailView({
     ticket.status === "COMPLETED" || ticket.status === "REJECTED";
 
   const postJson = async (url: string, body: unknown): Promise<boolean> => {
+    if (busyRef.current) return false;
+    busyRef.current = true;
     setBusy(true);
     setActionError(null);
     try {
@@ -137,6 +140,7 @@ export function OfficerTicketDetailView({
       setActionError("Terjadi gangguan koneksi ke server.");
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -146,6 +150,7 @@ export function OfficerTicketDetailView({
     isPublic: boolean,
     note: string,
   ): Promise<boolean> => {
+    if (busyRef.current) return false;
     const fileErr = validateEvidenceFile({
       name: file.name,
       type: file.type,
@@ -156,6 +161,7 @@ export function OfficerTicketDetailView({
       return false;
     }
 
+    busyRef.current = true;
     setBusy(true);
     setActionError(null);
     try {
@@ -180,6 +186,7 @@ export function OfficerTicketDetailView({
       setActionError("Terjadi gangguan koneksi saat mengunggah bukti.");
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };

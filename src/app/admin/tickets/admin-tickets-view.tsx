@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { staffFetch } from "@/lib/client/fetch-with-timeout";
@@ -74,6 +74,15 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
     () => data.agencies.filter((a) => a.isActive),
     [data.agencies],
   );
+  const busyRef = useRef(false);
+  const inactiveSelectedAgency = useMemo(
+    () =>
+      clsAgencyId
+        ? (data.agencies.find((a) => a.id === clsAgencyId && !a.isActive) ??
+          null)
+        : null,
+    [clsAgencyId, data.agencies],
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -142,7 +151,8 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
   };
 
   const submitClassification = async () => {
-    if (!classTarget || busy) return;
+    if (!classTarget || busyRef.current || busy) return;
+    busyRef.current = true;
     setBusy(true);
     setActionError(null);
     try {
@@ -175,12 +185,14 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
     } catch {
       setActionError("Terjadi gangguan koneksi ke server.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
   const submitSla = async () => {
-    if (!slaTarget || busy) return;
+    if (!slaTarget || busyRef.current || busy) return;
+    busyRef.current = true;
     setBusy(true);
     setActionError(null);
     try {
@@ -207,6 +219,7 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
     } catch {
       setActionError("Terjadi gangguan koneksi ke server.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -567,6 +580,12 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
                 onChange={(e) => setClsAgencyId(e.target.value)}
                 className="h-10 w-full rounded-md border bg-card px-2.5 text-sm"
               >
+                {inactiveSelectedAgency && (
+                  <option value={inactiveSelectedAgency.id}>
+                    {inactiveSelectedAgency.name} (
+                    {inactiveSelectedAgency.code}) (Nonaktif)
+                  </option>
+                )}
                 {activeAgencies.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name} ({a.code})

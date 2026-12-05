@@ -588,4 +588,33 @@ try {
   globalThis.fetch = originalGlobalFetch;
 }
 
+// MED-07: Triage delete confirmation, inactive agency option in edit selects, and useRef submit guards
+const triageRulesViewSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/admin/triage-rules/admin-triage-rules-view.tsx"),
+  "utf8",
+);
+assert.ok(triageRulesViewSrc.includes("deletingRule"));
+assert.ok(triageRulesViewSrc.includes("(Nonaktif)"));
+assert.ok(triageRulesViewSrc.includes("busyRef"));
+
+const adminTicketsViewSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/admin/tickets/admin-tickets-view.tsx"),
+  "utf8",
+);
+assert.ok(adminTicketsViewSrc.includes("(Nonaktif)"));
+assert.ok(adminTicketsViewSrc.includes("busyRef"));
+
+const adminUsersViewSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/admin/users/admin-users-view.tsx"),
+  "utf8",
+);
+assert.ok(adminUsersViewSrc.includes("(Nonaktif)"));
+assert.ok(adminUsersViewSrc.includes("busyRef"));
+
+const officerDetailViewSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/officer/tickets/[id]/officer-ticket-detail-view.tsx"),
+  "utf8",
+);
+assert.ok(officerDetailViewSrc.includes("busyRef"));
+
 console.log("Security hardening checks passed.");

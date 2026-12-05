@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { staffFetch } from "@/lib/client/fetch-with-timeout";
 import type { AdminUserRow, AdminUsersData } from "@/lib/server/admin";
@@ -33,6 +33,7 @@ export function AdminUsersView({ data }: { data: AdminUsersData }) {
   const [roleFilter, setRoleFilter] = useState("ALL");
   const [agencyFilter, setAgencyFilter] = useState("ALL");
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -71,8 +72,26 @@ export function AdminUsersView({ data }: { data: AdminUsersData }) {
     });
   }, [data.users, search, roleFilter, agencyFilter]);
 
+  const inactiveSelectedAgency = useMemo(
+    () =>
+      editAgencyId
+        ? (data.agencies.find((a) => a.id === editAgencyId && !a.isActive) ??
+          null)
+        : null,
+    [editAgencyId, data.agencies],
+  );
+
   const handleAdd = async () => {
-    if (busy || !fullName.trim() || !email.trim() || password.length < 8) return;
+    if (
+      busyRef.current ||
+      busy ||
+      !fullName.trim() ||
+      !email.trim() ||
+      password.length < 8
+    ) {
+      return;
+    }
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     setFeedback(null);
@@ -104,6 +123,7 @@ export function AdminUsersView({ data }: { data: AdminUsersData }) {
     } catch {
       setError("Terjadi gangguan koneksi ke server.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -118,7 +138,8 @@ export function AdminUsersView({ data }: { data: AdminUsersData }) {
   };
 
   const handleEdit = async () => {
-    if (busy || !editTarget || !editName.trim()) return;
+    if (busyRef.current || busy || !editTarget || !editName.trim()) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -144,12 +165,14 @@ export function AdminUsersView({ data }: { data: AdminUsersData }) {
     } catch {
       setError("Terjadi gangguan koneksi ke server.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
   const handleToggleActive = async (u: AdminUserRow) => {
-    if (busy || u.id === data.currentAdminId) return;
+    if (busyRef.current || busy || u.id === data.currentAdminId) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     setFeedback(null);
@@ -173,6 +196,7 @@ export function AdminUsersView({ data }: { data: AdminUsersData }) {
     } catch {
       setError("Terjadi gangguan koneksi ke server.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -472,6 +496,12 @@ export function AdminUsersView({ data }: { data: AdminUsersData }) {
                     onChange={(e) => setAgencyId(e.target.value)}
                     className="h-10 w-full rounded-md border bg-card px-2.5 text-sm"
                   >
+                    {inactiveSelectedAgency && (
+                      <option value={inactiveSelectedAgency.id}>
+                        {inactiveSelectedAgency.name} (
+                        {inactiveSelectedAgency.code}) (Nonaktif)
+                      </option>
+                    )}
                     {activeAgencies.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.name} ({a.code})
@@ -571,6 +601,12 @@ export function AdminUsersView({ data }: { data: AdminUsersData }) {
                     onChange={(e) => setEditAgencyId(e.target.value)}
                     className="h-10 w-full rounded-md border bg-card px-2.5 text-sm"
                   >
+                    {inactiveSelectedAgency && (
+                      <option value={inactiveSelectedAgency.id}>
+                        {inactiveSelectedAgency.name} (
+                        {inactiveSelectedAgency.code}) (Nonaktif)
+                      </option>
+                    )}
                     {activeAgencies.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.name} ({a.code})
