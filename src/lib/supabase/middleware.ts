@@ -72,8 +72,9 @@ export async function updateSession(request: NextRequest) {
   }
 
   let staffInfo: StaffSessionInfo | null = null;
+  let profileLookupFailed = false;
   if (user) {
-    const { data: profile } = await supabase
+    const { data: profile, error: profileError } = await supabase
       .from("profiles")
       .select("role, is_active, agency_id")
       .eq("id", user.id)
@@ -83,7 +84,9 @@ export async function updateSession(request: NextRequest) {
         agency_id: string | null;
       }>();
 
-    if (profile) {
+    if (profileError) {
+      profileLookupFailed = true;
+    } else if (profile) {
       staffInfo = {
         role: profile.role,
         isActive: profile.is_active,
@@ -94,7 +97,7 @@ export async function updateSession(request: NextRequest) {
 
   const decision = evaluateRouteAccess(pathname, staffInfo, true);
   if (!decision.allow) {
-    if (user && (!staffInfo || !staffInfo.isActive)) {
+    if (user && !profileLookupFailed && (!staffInfo || !staffInfo.isActive)) {
       await supabase.auth.signOut();
     }
     const redirectResponse = NextResponse.redirect(

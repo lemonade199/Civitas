@@ -356,4 +356,12 @@ const commentDesyncPdf = Buffer.concat([
 ]);
 assert.equal(isPdfSafeFromCompressedStreams(commentDesyncPdf), false);
 
+// MED-03: Middleware must not sign out active staff on transient profiles lookup error
+const middlewareSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/lib/supabase/middleware.ts"),
+  "utf8",
+);
+assert.ok(middlewareSrc.includes("error: profileError"));
+assert.ok(middlewareSrc.includes("!profileLookupFailed"));
+
 console.log("Security hardening checks passed.");
