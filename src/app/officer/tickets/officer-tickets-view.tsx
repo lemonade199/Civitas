@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { PRIORITY_LABELS, STATUS_LABELS, getSlaMetrics } from "@/lib/sla";
+import {
+  PRIORITY_LABELS,
+  STATUS_LABELS,
+  getSlaMetrics,
+  type SlaMode,
+} from "@/lib/sla";
 import type { OfficerTicketRow } from "@/lib/server/officer";
 import {
   PriorityBadge,
@@ -28,6 +33,7 @@ interface OfficerTicketsViewProps {
   data: {
     configured: boolean;
     loadError: boolean;
+    slaMode: SlaMode;
     agencyName: string;
     fetchedAtMs: number;
     tickets: OfficerTicketRow[];
@@ -84,7 +90,10 @@ export function OfficerTicketsView({
       if (priorityFilter !== "ALL" && t.priority !== priorityFilter) {
         return false;
       }
-      if (slaFilter !== "ALL" && getSlaMetrics(t, nowMs).health !== slaFilter) {
+      if (
+        slaFilter !== "ALL" &&
+        getSlaMetrics(t, nowMs, data.slaMode).health !== slaFilter
+      ) {
         return false;
       }
       return true;
@@ -93,8 +102,8 @@ export function OfficerTicketsView({
     return [...list].sort((a, b) => {
       if (sortBy === "SLA_ASC") {
         return (
-          getSlaMetrics(a, nowMs).remainingMs -
-          getSlaMetrics(b, nowMs).remainingMs
+          getSlaMetrics(a, nowMs, data.slaMode).remainingMs -
+          getSlaMetrics(b, nowMs, data.slaMode).remainingMs
         );
       }
       if (sortBy === "URGENCY_DESC") {
@@ -111,6 +120,7 @@ export function OfficerTicketsView({
     slaFilter,
     sortBy,
     nowMs,
+    data.slaMode,
   ]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -314,7 +324,7 @@ export function OfficerTicketsView({
                       <StatusBadge status={t.status} />
                     </TableCell>
                     <TableCell>
-                      <SlaBadge ticket={t} nowMs={nowMs} />
+                      <SlaBadge ticket={t} nowMs={nowMs} slaMode={data.slaMode} />
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {new Date(t.createdAt).toLocaleDateString("id-ID")}

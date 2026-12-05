@@ -61,6 +61,7 @@ export default async function OfficerTicketDetailPage({
       detail={result.detail}
       initialNowMs={result.fetchedAtMs}
       staffRole={staff.role}
+      slaMode={result.slaMode}
     />
   );
 }

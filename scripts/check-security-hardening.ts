@@ -404,4 +404,19 @@ assert.ok(agencyPatchSrc.includes('.eq("role", "OFFICER")'));
 assert.ok(agencyPatchSrc.includes('.neq("id", id)'));
 assert.ok(userPatchSrc.includes("nextIsActive || agencyChanged"));
 
+// HIGH-05: Officer portal & Public tracking propagate runtime slaMode to getSlaMetrics / SlaBadge
+for (const relPath of [
+  "src/lib/server/officer.ts",
+  "src/app/officer/officer-dashboard-view.tsx",
+  "src/app/officer/tickets/officer-tickets-view.tsx",
+  "src/app/officer/tickets/[id]/officer-ticket-detail-view.tsx",
+  "src/app/track/[code]/track-detail-view.tsx",
+]) {
+  const src = fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
+  assert.ok(
+    src.includes("slaMode"),
+    `Expected slaMode propagation in ${relPath}`,
+  );
+}
+
 console.log("Security hardening checks passed.");

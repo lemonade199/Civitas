@@ -3,8 +3,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import type { AuthenticatedStaff } from "@/lib/auth/session";
 import { GENESIS_HASH, computeAuditHash } from "@/lib/server/audit";
+import { getRuntimeSettings } from "@/lib/server/settings";
 import { getEventTypeLabel } from "@/lib/public-tracking";
-import { getSlaMetrics } from "@/lib/sla";
+import { getSlaMetrics, type SlaMode } from "@/lib/sla";
 import { UUID_REGEX } from "@/lib/validations/officer";
 import type { TrendPoint } from "@/components/shared/simple-charts";
 import type {
@@ -43,6 +44,7 @@ export interface OfficerTicketRow {
 export interface OfficerDashboardData {
   configured: boolean;
   loadError: boolean;
+  slaMode: SlaMode;
   agencyName: string;
   fetchedAtMs: number;
   stats: {
@@ -110,7 +112,12 @@ export type OfficerDetailResult =
   | { status: "not_found" }
   | { status: "forbidden" }
   | { status: "error" }
-  | { status: "found"; detail: OfficerTicketDetail; fetchedAtMs: number };
+  | {
+      status: "found";
+      detail: OfficerTicketDetail;
+      fetchedAtMs: number;
+      slaMode: SlaMode;
+    };
 
 interface RawTicketJoinRow {
   id: string;
@@ -289,6 +296,7 @@ export async function getOfficerDashboardData(
     return {
       configured: false,
       loadError: false,
+      slaMode: "CALENDAR",
       agencyName,
       fetchedAtMs,
       stats: {
@@ -306,6 +314,7 @@ export async function getOfficerDashboardData(
     };
   }
 
+  const settings = await getRuntimeSettings(createAdminClient());
   const rows = scoped.tickets;
 
   let baru = 0;
@@ -332,7 +341,7 @@ export async function getOfficerDashboardData(
       }
     }
 
-    const sla = getSlaMetrics(t, fetchedAtMs);
+    const sla = getSlaMetrics(t, fetchedAtMs, settings.slaMode);
     if (sla.health === "OVERDUE") terlambat += 1;
     else if (sla.health === "WARNING") mendekati += 1;
   }
@@ -348,6 +357,7 @@ export async function getOfficerDashboardData(
   return {
     configured: true,
     loadError: scoped.loadError,
+    slaMode: settings.slaMode,
     agencyName,
     fetchedAtMs,
     stats: {
@@ -368,15 +378,19 @@ export async function getOfficerDashboardData(
 export async function getOfficerTicketsList(staff: AuthenticatedStaff): Promise<{
   configured: boolean;
   loadError: boolean;
+  slaMode: SlaMode;
   agencyName: string;
   fetchedAtMs: number;
   tickets: OfficerTicketRow[];
 }> {
   const fetchedAtMs = Date.now();
   const scoped = await fetchScopedTickets(staff);
+  const slaMode: SlaMode =
+    scoped !== null ? (await getRuntimeSettings(createAdminClient())).slaMode : "CALENDAR";
   return {
     configured: scoped !== null,
     loadError: scoped?.loadError ?? false,
+    slaMode,
     agencyName:
       staff.agencyName ??
       (staff.role === "ADMIN" ? "Semua Instansi" : "Instansi"),
@@ -420,6 +434,7 @@ export async function getOfficerTicketDetail(
   }
 
   const [
+    settings,
     reporterRes,
     eventsRes,
     evidenceRes,
@@ -428,6 +443,7 @@ export async function getOfficerTicketDetail(
     auditLatestRes,
     agenciesRes,
   ] = await Promise.all([
+    getRuntimeSettings(admin),
     ticketRow.is_anonymous
       ? Promise.resolve({ data: null, error: null })
       : admin
@@ -564,6 +580,7 @@ export async function getOfficerTicketDetail(
   return {
     status: "found",
     fetchedAtMs: Date.now(),
+    slaMode: settings.slaMode,
     detail: {
       ticket: mapTicketRow(ticketRow),
       reporter:

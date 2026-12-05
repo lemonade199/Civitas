@@ -1,7 +1,9 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
+import { getRuntimeSettings } from "@/lib/server/settings";
 import { scoreSimilarTickets } from "@/lib/server/triage";
+import type { SlaMode } from "@/lib/sla";
 import {
   mapPublicTicketEvents,
   maskLocationToKelurahan,
@@ -22,7 +24,12 @@ export type PublicTrackingLookupResult =
   | { status: "unconfigured"; code: string }
   | { status: "not_found"; code: string }
   | { status: "error"; code: string }
-  | { status: "found"; detail: PublicTicketDetail; fetchedAtMs: number };
+  | {
+      status: "found";
+      detail: PublicTicketDetail;
+      fetchedAtMs: number;
+      slaMode: SlaMode;
+    };
 
 interface PublicTicketRow {
   id: string;
@@ -33,6 +40,7 @@ interface PublicTicketRow {
   location_text: string;
   priority: TicketPriority;
   status: TicketStatus;
+  sla_duration_minutes: number;
   sla_deadline: string;
   is_escalated: boolean;
   transfer_count: number;
@@ -88,7 +96,7 @@ export async function getPublicTicketByCode(
   const { data: ticketRow, error: ticketError } = await admin
     .from("tickets")
     .select(
-      "id, tracking_code, title, description, category, location_text, priority, status, sla_deadline, is_escalated, transfer_count, support_count, completed_at, created_at, updated_at, agencies(name)",
+      "id, tracking_code, title, description, category, location_text, priority, status, sla_duration_minutes, sla_deadline, is_escalated, transfer_count, support_count, completed_at, created_at, updated_at, agencies(name)",
     )
     .eq("tracking_code", code)
     .maybeSingle<PublicTicketRow>();
@@ -102,6 +110,7 @@ export async function getPublicTicketByCode(
   }
 
   const [
+    settings,
     eventsRes,
     publicEvidenceRes,
     privateEvidenceCountRes,
@@ -109,6 +118,7 @@ export async function getPublicTicketByCode(
     auditLatestRes,
     candidatesRes,
   ] = await Promise.all([
+    getRuntimeSettings(admin),
     admin
       .from("ticket_events")
       .select("id, event_type, public_note, new_value, created_at, profiles(role)")
@@ -224,6 +234,7 @@ export async function getPublicTicketByCode(
   return {
     status: "found",
     fetchedAtMs: Date.now(),
+    slaMode: settings.slaMode,
     detail: {
       ticket: {
         trackingCode: ticketRow.tracking_code,
@@ -234,6 +245,7 @@ export async function getPublicTicketByCode(
         priority: ticketRow.priority,
         status: ticketRow.status,
         agencyName: agency?.name ?? "-",
+        slaDurationMinutes: ticketRow.sla_duration_minutes,
         slaDeadline: ticketRow.sla_deadline,
         isEscalated: ticketRow.is_escalated,
         transferCount: ticketRow.transfer_count,

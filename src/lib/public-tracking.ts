@@ -47,6 +47,7 @@ export interface PublicTicketDetail {
     priority: TicketPriority;
     status: TicketStatus;
     agencyName: string;
+    slaDurationMinutes?: number;
     slaDeadline: string;
     isEscalated: boolean;
     transferCount: number;

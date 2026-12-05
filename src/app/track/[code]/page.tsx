@@ -104,6 +104,7 @@ export default async function TrackDetailPage({
       key={result.detail.ticket.trackingCode}
       detail={result.detail}
       initialNowMs={result.fetchedAtMs}
+      slaMode={result.slaMode}
     />
   );
 }

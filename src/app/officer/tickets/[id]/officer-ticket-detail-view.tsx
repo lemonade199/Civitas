@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatWibDateTime } from "@/lib/public-tracking";
-import { STATUS_LABELS, getSlaMetrics } from "@/lib/sla";
+import { STATUS_LABELS, getSlaMetrics, type SlaMode } from "@/lib/sla";
 import type { OfficerTicketDetail } from "@/lib/server/officer";
 import { ALLOWED_OFFICER_TRANSITIONS } from "@/lib/validations/officer";
 import { validateEvidenceFile } from "@/lib/validations/report";
@@ -52,10 +52,12 @@ export function OfficerTicketDetailView({
   detail,
   initialNowMs,
   staffRole,
+  slaMode = "CALENDAR",
 }: {
   detail: OfficerTicketDetail;
   initialNowMs: number;
   staffRole: UserRole;
+  slaMode?: SlaMode;
 }) {
   const router = useRouter();
   const { ticket, reporter, events, evidence, transfers, audit, agencies } =
@@ -109,7 +111,7 @@ export function OfficerTicketDetailView({
     return () => clearInterval(id);
   }, []);
 
-  const sla = getSlaMetrics(ticket, nowMs);
+  const sla = getSlaMetrics(ticket, nowMs, slaMode);
   const isClosed =
     ticket.status === "COMPLETED" || ticket.status === "REJECTED";
 
@@ -326,7 +328,7 @@ export function OfficerTicketDetailView({
                 </span>
                 <StatusBadge status={ticket.status} />
                 <PriorityBadge priority={ticket.priority} />
-                <SlaBadge ticket={ticket} nowMs={nowMs} />
+                <SlaBadge ticket={ticket} nowMs={nowMs} slaMode={slaMode} />
               </div>
               <h1 className="text-xl font-semibold text-primary">
                 {ticket.title}

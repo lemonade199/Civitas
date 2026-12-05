@@ -54,8 +54,8 @@ export function OfficerDashboardView({ data }: { data: OfficerDashboardData }) {
       }
       if (sortBy === "SLA") {
         return (
-          getSlaMetrics(a, nowMs).remainingMs -
-          getSlaMetrics(b, nowMs).remainingMs
+          getSlaMetrics(a, nowMs, data.slaMode).remainingMs -
+          getSlaMetrics(b, nowMs, data.slaMode).remainingMs
         );
       }
       if (sortBy === "DATE") {
@@ -65,7 +65,7 @@ export function OfficerDashboardView({ data }: { data: OfficerDashboardData }) {
       }
       return WORKFLOW_STATUS_ORDER[a.status] - WORKFLOW_STATUS_ORDER[b.status];
     });
-  }, [data.tickets, sortBy, nowMs]);
+  }, [data.tickets, data.slaMode, sortBy, nowMs]);
 
   const recentlyUpdated = useMemo(() => {
     return [...data.tickets]
@@ -223,7 +223,7 @@ export function OfficerDashboardView({ data }: { data: OfficerDashboardData }) {
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <SlaBadge ticket={t} nowMs={nowMs} />
+                    <SlaBadge ticket={t} nowMs={nowMs} slaMode={data.slaMode} />
                     <ArrowRight className="h-4 w-4 text-muted-foreground" />
                   </div>
                 </Link>

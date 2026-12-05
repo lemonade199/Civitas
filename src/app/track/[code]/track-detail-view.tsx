@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { getSlaMetrics } from "@/lib/sla";
+import { getSlaMetrics, type SlaMode } from "@/lib/sla";
 import type { PublicAuditVerificationResponse } from "@/lib/server/audit-logs";
 import { formatWibDateTime, type PublicTicketDetail } from "@/lib/public-tracking";
 import {
@@ -38,9 +38,11 @@ import {
 export function TrackDetailView({
   detail,
   initialNowMs,
+  slaMode = "CALENDAR",
 }: {
   detail: PublicTicketDetail;
   initialNowMs: number;
+  slaMode?: SlaMode;
 }) {
   const { ticket, events, evidence, privateEvidenceCount, audit, similarTickets } =
     detail;
@@ -67,7 +69,7 @@ export function TrackDetailView({
     return () => clearInterval(id);
   }, [isClosed]);
 
-  const sla = getSlaMetrics(ticket, nowMs);
+  const sla = getSlaMetrics(ticket, nowMs, slaMode);
 
   const stepProgress =
     ticket.status === "NEW"
@@ -141,7 +143,7 @@ export function TrackDetailView({
               </span>
               <StatusBadge status={ticket.status} />
               <PriorityBadge priority={ticket.priority} />
-              <SlaBadge ticket={ticket} nowMs={nowMs} />
+              <SlaBadge ticket={ticket} nowMs={nowMs} slaMode={slaMode} />
               {(ticket.isEscalated || (!isClosed && sla.isOverdue)) && (
                 <Badge variant="overdue">
                   <AlertTriangle className="h-3 w-3" />
