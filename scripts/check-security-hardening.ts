@@ -670,4 +670,30 @@ assert.ok(userPatchSrc.includes("status: 502"));
 assert.ok(userPatchSrc.includes("warning:"));
 assert.ok(adminUsersViewSrc.includes("json?.warning"));
 
+// AUD-02: Atomic 10-completion-evidence cap inside officer_add_evidence_atomic + Storage cleanup
+const aud02MigrationSql = fs.readFileSync(
+  path.join(
+    process.cwd(),
+    "supabase/migrations/202612050012_evidence_limit_atomic.sql",
+  ),
+  "utf8",
+);
+assert.ok(aud02MigrationSql.includes("officer_add_evidence_atomic"));
+assert.ok(aud02MigrationSql.includes("FOR UPDATE"));
+assert.ok(aud02MigrationSql.includes("LIMIT_EXCEEDED"));
+assert.ok(aud02MigrationSql.includes("SET search_path = public"));
+assert.ok(aud02MigrationSql.includes("REVOKE ALL"));
+assert.ok(
+  aud02MigrationSql.includes("GRANT EXECUTE") &&
+    aud02MigrationSql.includes("TO service_role"),
+);
+const officerEvidenceRouteSrc = fs.readFileSync(
+  path.join(
+    process.cwd(),
+    "src/app/api/officer/tickets/[id]/evidence/route.ts",
+  ),
+  "utf8",
+);
+assert.ok(officerEvidenceRouteSrc.includes('"LIMIT_EXCEEDED"'));
+
 console.log("Security hardening checks passed.");

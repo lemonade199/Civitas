@@ -232,6 +232,12 @@ export async function POST(
       console.error("[api/officer/evidence] storage cleanup threw");
     }
 
+    if (resultStatus === "LIMIT_EXCEEDED") {
+      return NextResponse.json(
+        { error: "Maksimal 10 bukti penyelesaian per tiket." },
+        { status: 400 },
+      );
+    }
     if (conflict || resultStatus === "CLOSED") {
       return NextResponse.json(
         { error: "Tiket berstatus final atau terjadi pembaruan bersamaan." },
