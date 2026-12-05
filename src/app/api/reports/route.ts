@@ -30,6 +30,56 @@ import {
 } from "@/lib/validations/report";
 import type { Agency, TriageRule } from "@/types/database";
 
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{16,128}$/;
+
+function parseIdempotencyKeyHeader(
+  request: Request,
+): { ok: true; key: string | null } | { ok: false } {
+  const raw = request.headers.get("Idempotency-Key")?.trim() ?? "";
+  if (!raw) return { ok: true, key: null };
+  if (!IDEMPOTENCY_KEY_RE.test(raw)) return { ok: false };
+  return { ok: true, key: raw };
+}
+
+async function findExistingReportByIdempotencyKey(
+  admin: ReturnType<typeof createAdminClient>,
+  idempotencyKey: string,
+) {
+  const { data: existing, error: existingErr } = await admin
+    .from("tickets")
+    .select(
+      "id, tracking_code, category, priority, agency_id, sla_duration_minutes, sla_deadline, matched_keywords, triage_reason",
+    )
+    .eq("idempotency_key", idempotencyKey)
+    .maybeSingle();
+
+  if (existingErr || !existing) return null;
+
+  const [{ data: agency }, { count: evidenceCount }] = await Promise.all([
+    admin
+      .from("agencies")
+      .select("name")
+      .eq("id", existing.agency_id)
+      .maybeSingle(),
+    admin
+      .from("ticket_evidence")
+      .select("id", { count: "exact", head: true })
+      .eq("ticket_id", existing.id),
+  ]);
+
+  return {
+    trackingCode: existing.tracking_code,
+    category: existing.category,
+    priority: existing.priority,
+    agencyName: agency?.name ?? "",
+    slaDurationMinutes: existing.sla_duration_minutes,
+    slaDeadline: existing.sla_deadline,
+    matchedKeywords: existing.matched_keywords ?? [],
+    triageReason: existing.triage_reason ?? null,
+    evidenceCount: evidenceCount ?? 0,
+  };
+}
+
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
     return NextResponse.json(
@@ -60,6 +110,15 @@ export async function POST(request: Request) {
       },
     );
   }
+
+  const idempotencyHeader = parseIdempotencyKeyHeader(request);
+  if (!idempotencyHeader.ok) {
+    return NextResponse.json(
+      { error: "Header Idempotency-Key tidak valid." },
+      { status: 400 },
+    );
+  }
+  const idempotencyKey = idempotencyHeader.key;
 
   const bodyResult = await readFormDataWithByteLimit(request, 5 * 1024 * 1024);
   if (!bodyResult.ok) {
@@ -167,6 +226,19 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
+  if (idempotencyKey) {
+    const existingReport = await findExistingReportByIdempotencyKey(
+      admin,
+      idempotencyKey,
+    );
+    if (existingReport) {
+      return NextResponse.json(existingReport, {
+        status: 200,
+        headers: { "Idempotent-Replayed": "true" },
+      });
+    }
+  }
+
   const settings = await getRuntimeSettings(admin);
 
   const [{ data: agencies, error: agErr }, { data: rules, error: ruleErr }] =
@@ -287,12 +359,31 @@ export async function POST(request: Request) {
           p_prev_hash: GENESIS_HASH,
           p_current_hash: currentHash,
           p_created_at: nowIso,
+          p_idempotency_key: idempotencyKey,
         },
       );
 
       if (!rpcErr && Array.isArray(rpcRows) && rpcRows[0]?.tracking_code) {
         finalTrackingCode = rpcRows[0].tracking_code as string;
         break;
+      }
+      if (rpcErr?.code === "23505" && idempotencyKey) {
+        const existingReport = await findExistingReportByIdempotencyKey(
+          admin,
+          idempotencyKey,
+        );
+        if (existingReport) {
+          if (uploadedPaths.length > 0) {
+            await admin.storage
+              .from("ticket-evidence")
+              .remove(uploadedPaths)
+              .catch(() => null);
+          }
+          return NextResponse.json(existingReport, {
+            status: 200,
+            headers: { "Idempotent-Replayed": "true" },
+          });
+        }
       }
       if (rpcErr?.code !== "23505") {
         throw rpcErr ?? new Error("Gagal menyimpan laporan.");

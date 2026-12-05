@@ -54,6 +54,7 @@ export interface Ticket {
   completed_at: string | null;
   created_at: string;
   updated_at: string;
+  idempotency_key?: string | null;
 }
 
 export interface TicketReporter {

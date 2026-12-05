@@ -143,6 +143,9 @@ export function ReportForm({
   );
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const idempotencyKeyRef = useRef<{ fingerprint: string; key: string } | null>(
+    null,
+  );
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -377,7 +380,26 @@ export function ReportForm({
         body.append("files", item.file);
       }
 
-      const res = await fetch("/api/reports", { method: "POST", body });
+      const fingerprint = JSON.stringify({
+        values: pendingValues,
+        files: evidenceItems.map(
+          (item) =>
+            `${item.file.name}:${item.file.size}:${item.file.lastModified}`,
+        ),
+      });
+      const idempotencyKey =
+        idempotencyKeyRef.current?.fingerprint === fingerprint
+          ? idempotencyKeyRef.current.key
+          : typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `rpt-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
+      idempotencyKeyRef.current = { fingerprint, key: idempotencyKey };
+
+      const res = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body,
+      });
       const json = (await res.json().catch(() => null)) as
         | (Partial<SubmittedReportSummary> & {
             error?: string;
@@ -386,6 +408,9 @@ export function ReportForm({
         | null;
 
       if (!res.ok || !json?.trackingCode) {
+        if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+          idempotencyKeyRef.current = null;
+        }
         if (json?.fieldErrors) {
           for (const [k, msg] of Object.entries(json.fieldErrors)) {
             if (
@@ -413,6 +438,8 @@ export function ReportForm({
         submittingRef.current = false;
         return;
       }
+
+      idempotencyKeyRef.current = null;
 
       if (!pendingValues.isAnonymous) {
         addMyReport(json.trackingCode);

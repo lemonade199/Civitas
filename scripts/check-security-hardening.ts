@@ -439,4 +439,33 @@ assert.ok(
 assert.ok(userPatchSrc.includes('admin.rpc(\n    "admin_update_profile_atomic"'));
 assert.ok(userPatchSrc.includes('"LAST_ADMIN"'));
 
+// MED-05: Server-side Idempotency-Key deduplication on POST /api/reports
+const med05MigrationSql = fs.readFileSync(
+  path.join(
+    process.cwd(),
+    "supabase/migrations/202612050011_report_idempotency.sql",
+  ),
+  "utf8",
+);
+assert.ok(med05MigrationSql.includes("tickets_idempotency_key_unique_idx"));
+assert.ok(med05MigrationSql.includes("p_idempotency_key"));
+assert.ok(med05MigrationSql.includes("SET search_path = public"));
+assert.ok(med05MigrationSql.includes("REVOKE ALL"));
+assert.ok(
+  med05MigrationSql.includes("GRANT EXECUTE") &&
+    med05MigrationSql.includes("TO service_role"),
+);
+const reportsPostSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/reports/route.ts"),
+  "utf8",
+);
+assert.ok(reportsPostSrc.includes("Idempotency-Key"));
+assert.ok(reportsPostSrc.includes("p_idempotency_key"));
+assert.ok(reportsPostSrc.includes("Idempotent-Replayed"));
+const reportFormSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/report/report-form.tsx"),
+  "utf8",
+);
+assert.ok(reportFormSrc.includes("Idempotency-Key"));
+
 console.log("Security hardening checks passed.");
