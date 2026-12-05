@@ -110,7 +110,7 @@ pnpm build      # Production build
 
 ### Health Check & Deployment ke Vercel
 
-1. Siapkan project Supabase dan jalankan seluruh migrasi SQL (`0001` s.d. `0006`) serta `supabase/seed.sql`.
+1. Siapkan project Supabase dan jalankan seluruh migrasi SQL (`0001` s.d. `0012`) serta `supabase/seed.sql`.
 2. Konfigurasikan Environment Variables di Vercel:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
