@@ -364,4 +364,12 @@ const middlewareSrc = fs.readFileSync(
 assert.ok(middlewareSrc.includes("error: profileError"));
 assert.ok(middlewareSrc.includes("!profileLookupFailed"));
 
+// LOW-02: next.config.ts derives images.remotePatterns hostname from NEXT_PUBLIC_SUPABASE_URL
+const nextCfgSrc = fs.readFileSync(
+  path.join(process.cwd(), "next.config.ts"),
+  "utf8",
+);
+assert.ok(nextCfgSrc.includes("hostname: supabaseConfig.hostname"));
+assert.ok(nextCfgSrc.includes("protocol: supabaseConfig.protocol"));
+
 console.log("Security hardening checks passed.");

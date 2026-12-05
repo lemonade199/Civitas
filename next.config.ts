@@ -1,21 +1,33 @@
 import type { NextConfig } from "next";
 
-function resolveSupabaseOrigin(): string {
+function resolveSupabaseConfig(): {
+  origin: string;
+  protocol: "https" | "http";
+  hostname: string;
+} {
   const raw = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   if (raw) {
     try {
       const parsed = new URL(raw);
       if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-        return parsed.origin;
+        return {
+          origin: parsed.origin,
+          protocol: parsed.protocol === "http:" ? "http" : "https",
+          hostname: parsed.hostname,
+        };
       }
     } catch {
       // fall back below
     }
   }
-  return "https://*.supabase.co";
+  return {
+    origin: "https://*.supabase.co",
+    protocol: "https",
+    hostname: "*.supabase.co",
+  };
 }
 
-const supabaseOrigin = resolveSupabaseOrigin();
+const supabaseConfig = resolveSupabaseConfig();
 
 const scriptSrc =
   process.env.NODE_ENV === "production"
@@ -26,9 +38,9 @@ const cspHeader = [
   "default-src 'self'",
   scriptSrc,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' blob: data: ${supabaseOrigin}`,
+  `img-src 'self' blob: data: ${supabaseConfig.origin}`,
   "font-src 'self' data:",
-  `connect-src 'self' ${supabaseOrigin}`,
+  `connect-src 'self' ${supabaseConfig.origin}`,
   "object-src 'none'",
   "frame-ancestors 'none'",
   "base-uri 'self'",
@@ -40,8 +52,8 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
       {
-        protocol: "https",
-        hostname: "*.supabase.co",
+        protocol: supabaseConfig.protocol,
+        hostname: supabaseConfig.hostname,
         pathname: "/storage/v1/object/**",
       },
     ],
