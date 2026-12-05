@@ -100,6 +100,8 @@ Salin `.env.example` menjadi `.env.local` dan isi kredensial project Supabase An
 ```bash
 pnpm dev        # Development server (http://localhost:3000)
 pnpm test       # Unit & contract checks
+pnpm test:http  # Automated HTTP contract checks against next start (after pnpm build)
+pnpm test:live  # Opt-in live Supabase DB/RLS/Storage checks (requires .env.local)
 pnpm typecheck  # TypeScript check
 pnpm lint       # ESLint
 pnpm build      # Production build

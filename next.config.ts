@@ -80,6 +80,10 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        source: "/api/officer/:path*",
+        headers: [{ key: "Cache-Control", value: "no-store" }],
+      },
     ];
   },
 };

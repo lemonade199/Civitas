@@ -651,4 +651,17 @@ assert.ok(
   fs.existsSync(path.join(process.cwd(), "src/app/officer/error.tsx")),
 );
 
+// HIGH-09: HTTP contract suite & opt-in live Supabase RLS verification scripts registered
+assert.ok(
+  fs.existsSync(path.join(process.cwd(), "scripts/check-http-contracts.ts")),
+);
+assert.ok(
+  fs.existsSync(path.join(process.cwd(), "scripts/check-live-supabase.ts")),
+);
+const pkgJson = JSON.parse(
+  fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"),
+) as { scripts?: Record<string, string> };
+assert.ok(pkgJson.scripts?.["test:http"]?.includes("check-http-contracts.ts"));
+assert.ok(pkgJson.scripts?.["test:live"]?.includes("check-live-supabase.ts"));
+
 console.log("Security hardening checks passed.");

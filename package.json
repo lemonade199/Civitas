@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/check-rbac.ts && node scripts/check-sprint2.ts && node scripts/check-sprint3.ts && node scripts/check-sprint4.ts && node scripts/check-sprint5.ts && node scripts/check-sprint6.ts && node scripts/check-security-hardening.ts"
+    "test": "node scripts/check-rbac.ts && node scripts/check-sprint2.ts && node scripts/check-sprint3.ts && node scripts/check-sprint4.ts && node scripts/check-sprint5.ts && node scripts/check-sprint6.ts && node scripts/check-security-hardening.ts",
+    "test:http": "node scripts/check-http-contracts.ts",
+    "test:live": "node scripts/check-live-supabase.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.10",
