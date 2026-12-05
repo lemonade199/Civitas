@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { runAutomaticEscalation } from "@/lib/server/admin";
 import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { verifyCronSecret } from "@/lib/validations/admin";
 
@@ -37,6 +38,16 @@ async function handleCronEscalate(request: Request) {
   }
 
   const summary = await runAutomaticEscalation(null);
+
+  try {
+    await createAdminClient().rpc("prune_expired_rate_limits", {
+      p_older_than_seconds: 300,
+      p_batch_size: 5000,
+    });
+  } catch {
+    // non-fatal if migration 0008 is not yet applied
+  }
+
   return NextResponse.json(summary, {
     status: summary.ok ? 200 : 500,
     headers: noStore,

@@ -259,4 +259,26 @@ const resErr = await fetchAllPages<number>(async (from, to) => {
 assert.ok(resErr.error);
 assert.equal(resErr.data.length, 0);
 
+// 8. HIGH-02: Verify migration 0008 rate_limits index & bounded pruning
+const mig0008Sql = fs.readFileSync(
+  path.join(
+    process.cwd(),
+    "supabase/migrations/202612050008_rate_limits_pruning.sql",
+  ),
+  "utf8",
+);
+for (const expected of [
+  "idx_rate_limits_window_start",
+  "prune_expired_rate_limits",
+  "SET search_path = public",
+  "REVOKE ALL ON FUNCTION public.prune_expired_rate_limits",
+  "GRANT EXECUTE ON FUNCTION public.prune_expired_rate_limits",
+  "PERFORM public.prune_expired_rate_limits",
+]) {
+  assert.ok(
+    mig0008Sql.includes(expected),
+    `Missing migration 0008 SQL construct: ${expected}`,
+  );
+}
+
 console.log("Security hardening checks passed.");
