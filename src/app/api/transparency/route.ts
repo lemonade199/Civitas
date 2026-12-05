@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { checkRateLimit, getRateLimitKey } from "@/lib/server/rate-limit";
+import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
 import { getPublicTransparencyData } from "@/lib/server/transparency";
 import {
   computeTransparencyAnalytics,
@@ -18,7 +18,7 @@ const VALID_STATUSES = new Set([
 ]);
 
 export async function GET(request: Request) {
-  const rate = checkRateLimit(getRateLimitKey("transparency", request), 30);
+  const rate = await checkDistributedRateLimit("transparency", request, 30);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Terlalu banyak permintaan ke dashboard transparansi." },

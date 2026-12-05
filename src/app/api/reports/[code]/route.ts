@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { getPublicTicketByCode } from "@/lib/server/public-tracking";
-import { checkRateLimit, getRateLimitKey } from "@/lib/server/rate-limit";
+import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
 
 export async function GET(
   request: Request,
   context: { params: Promise<{ code: string }> },
 ) {
-  const rate = checkRateLimit(getRateLimitKey("track", request), 30);
+  const rate = await checkDistributedRateLimit("track", request, 30);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Terlalu banyak permintaan pelacakan. Coba sebentar lagi." },

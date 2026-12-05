@@ -1,10 +1,7 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { getPublicTicketByCode } from "@/lib/server/public-tracking";
-import {
-  checkRateLimit,
-  getRateLimitKeyFromHeaders,
-} from "@/lib/server/rate-limit";
+import { checkDistributedRateLimitFromHeaders } from "@/lib/server/rate-limit-distributed";
 import { TrackDetailView } from "./track-detail-view";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,8 +18,9 @@ export default async function TrackDetailPage({
 }: {
   params: Promise<{ code: string }>;
 }) {
-  const rate = checkRateLimit(
-    getRateLimitKeyFromHeaders("track-ssr", await headers()),
+  const rate = await checkDistributedRateLimitFromHeaders(
+    "track-ssr",
+    await headers(),
     30,
   );
   if (!rate.allowed) {

@@ -315,4 +315,30 @@ for (const expected of [
   );
 }
 
+// 10. HIGH-04: All login, public read, admin, and officer routes use distributed rate limiting
+for (const relPath of [
+  "src/app/login/actions.ts",
+  "src/app/api/reports/[code]/route.ts",
+  "src/app/api/reports/[code]/verify-audit/route.ts",
+  "src/app/api/transparency/route.ts",
+  "src/app/report/success/page.tsx",
+  "src/app/track/[code]/page.tsx",
+  "src/lib/server/admin.ts",
+  "src/app/api/officer/tickets/[id]/evidence/route.ts",
+  "src/app/api/officer/tickets/[id]/notes/route.ts",
+  "src/app/api/officer/tickets/[id]/status/route.ts",
+  "src/app/api/officer/tickets/[id]/transfer/route.ts",
+]) {
+  const src = fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
+  assert.ok(
+    src.includes("checkDistributedRateLimit"),
+    `Expected checkDistributedRateLimit in ${relPath}`,
+  );
+  assert.equal(
+    /\bcheckRateLimit\(/.test(src),
+    false,
+    `Unexpected direct in-memory checkRateLimit() in ${relPath}`,
+  );
+}
+
 console.log("Security hardening checks passed.");

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getCurrentStaff } from "@/lib/auth/session";
 import { isSameOriginRequest } from "@/lib/server/origin";
-import { checkRateLimit } from "@/lib/server/rate-limit";
+import { checkDistributedRateLimitByKey } from "@/lib/server/rate-limit-distributed";
 import {
   isPdfSafeFromCompressedStreams,
   readFormDataWithByteLimit,
@@ -46,7 +46,10 @@ export async function POST(
     return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
   }
 
-  const rate = checkRateLimit(`officer:evidence:${staff.id}`, 10);
+  const rate = await checkDistributedRateLimitByKey(
+    `officer:evidence:${staff.id}`,
+    10,
+  );
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Terlalu banyak unggahan bukti. Coba sebentar lagi." },

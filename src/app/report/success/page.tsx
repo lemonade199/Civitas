@@ -1,10 +1,7 @@
 import { headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
-import {
-  checkRateLimit,
-  getRateLimitKeyFromHeaders,
-} from "@/lib/server/rate-limit";
+import { checkDistributedRateLimitFromHeaders } from "@/lib/server/rate-limit-distributed";
 import { TRACKING_CODE_REGEX } from "@/lib/validations/report";
 import type { TicketPriority } from "@/types/database";
 import type { SubmittedReportSummary } from "../report-form";
@@ -39,8 +36,9 @@ export default async function ReportSuccessPage({
     TRACKING_CODE_REGEX.test(normalizedCode) &&
     isSupabaseAdminConfigured()
   ) {
-    const rate = checkRateLimit(
-      getRateLimitKeyFromHeaders("success-ssr", await headers()),
+    const rate = await checkDistributedRateLimitFromHeaders(
+      "success-ssr",
+      await headers(),
       30,
     );
     if (rate.allowed) {

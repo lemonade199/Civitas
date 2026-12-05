@@ -2,7 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { getCurrentStaff, type AuthenticatedStaff } from "@/lib/auth/session";
 import { isSameOriginRequest } from "@/lib/server/origin";
-import { checkRateLimit } from "@/lib/server/rate-limit";
+import { checkDistributedRateLimitByKey } from "@/lib/server/rate-limit-distributed";
 import { runWithAuditChainRetry } from "@/lib/server/officer";
 import { getRuntimeSettings } from "@/lib/server/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -359,7 +359,10 @@ export async function requireAdminApiRequest(
     };
   }
 
-  const rate = checkRateLimit(`${rateScope}:${staff.id}`, limitPerMin);
+  const rate = await checkDistributedRateLimitByKey(
+    `${rateScope}:${staff.id}`,
+    limitPerMin,
+  );
   if (!rate.allowed) {
     return {
       ok: false,

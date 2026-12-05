@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentStaff } from "@/lib/auth/session";
 import { isSameOriginRequest } from "@/lib/server/origin";
-import { checkRateLimit } from "@/lib/server/rate-limit";
+import { checkDistributedRateLimitByKey } from "@/lib/server/rate-limit-distributed";
 import {
   authorizeOfficerTicket,
   runWithAuditChainRetry,
@@ -35,7 +35,10 @@ export async function POST(
     return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
   }
 
-  const rate = checkRateLimit(`officer:notes:${staff.id}`, 30);
+  const rate = await checkDistributedRateLimitByKey(
+    `officer:notes:${staff.id}`,
+    30,
+  );
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Terlalu banyak permintaan. Coba sebentar lagi." },
