@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { staffFetch } from "@/lib/client/fetch-with-timeout";
 import type { AdminUserRow, AdminUsersData } from "@/lib/server/admin";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -76,7 +77,7 @@ export function AdminUsersView({ data }: { data: AdminUsersData }) {
     setError(null);
     setFeedback(null);
     try {
-      const res = await fetch("/api/admin/users", {
+      const res = await staffFetch("/api/admin/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -121,7 +122,7 @@ export function AdminUsersView({ data }: { data: AdminUsersData }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/admin/users/${editTarget.id}`, {
+      const res = await staffFetch(`/api/admin/users/${editTarget.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -153,7 +154,7 @@ export function AdminUsersView({ data }: { data: AdminUsersData }) {
     setError(null);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/admin/users/${u.id}`, {
+      const res = await staffFetch(`/api/admin/users/${u.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive: !u.isActive }),

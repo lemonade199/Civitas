@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { staffFetch } from "@/lib/client/fetch-with-timeout";
 import {
   formatSlaMinutesLabel,
   getSlaBadgeVariant,
@@ -104,7 +105,7 @@ export function AdminSlaView({ data }: { data: AdminSlaData }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/admin/tickets/${editingTicket.id}/sla`, {
+      const res = await staffFetch(`/api/admin/tickets/${editingTicket.id}/sla`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

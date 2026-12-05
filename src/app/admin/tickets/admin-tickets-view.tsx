@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { staffFetch } from "@/lib/client/fetch-with-timeout";
 import { PRIORITY_LABELS, STATUS_LABELS, getSlaMetrics } from "@/lib/sla";
 import type { AdminTicketRow, AdminTicketsData } from "@/lib/server/admin";
 import { ADMIN_REPORT_CATEGORIES } from "@/lib/validations/admin";
@@ -145,7 +146,7 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
     setBusy(true);
     setActionError(null);
     try {
-      const res = await fetch(
+      const res = await staffFetch(
         `/api/admin/tickets/${classTarget.id}/classification`,
         {
           method: "POST",
@@ -183,7 +184,7 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
     setBusy(true);
     setActionError(null);
     try {
-      const res = await fetch(`/api/admin/tickets/${slaTarget.id}/sla`, {
+      const res = await staffFetch(`/api/admin/tickets/${slaTarget.id}/sla`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

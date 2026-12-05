@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { staffFetch } from "@/lib/client/fetch-with-timeout";
 import type {
   AdminAgenciesData,
   AdminAgencySummaryRow,
@@ -70,7 +71,7 @@ export function AdminAgenciesView({ data }: { data: AdminAgenciesData }) {
     setError(null);
     setFeedback(null);
     try {
-      const res = await fetch("/api/admin/agencies", {
+      const res = await staffFetch("/api/admin/agencies", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -112,7 +113,7 @@ export function AdminAgenciesView({ data }: { data: AdminAgenciesData }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/admin/agencies/${editTarget.id}`, {
+      const res = await staffFetch(`/api/admin/agencies/${editTarget.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -143,7 +144,7 @@ export function AdminAgenciesView({ data }: { data: AdminAgenciesData }) {
     setError(null);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/admin/agencies/${ag.id}`, {
+      const res = await staffFetch(`/api/admin/agencies/${ag.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive: !ag.isActive }),

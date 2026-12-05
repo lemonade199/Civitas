@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { staffFetch } from "@/lib/client/fetch-with-timeout";
 import { PRIORITY_SLA_MINUTES, formatSlaMinutesLabel } from "@/lib/sla";
 import type {
   AdminTriageRuleRow,
@@ -123,7 +124,7 @@ export function AdminTriageRulesView({
         : "/api/admin/triage-rules";
       const method = editingRule ? "PATCH" : "POST";
 
-      const res = await fetch(url, {
+      const res = await staffFetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -162,7 +163,7 @@ export function AdminTriageRulesView({
     setError(null);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/admin/triage-rules/${rule.id}`, {
+      const res = await staffFetch(`/api/admin/triage-rules/${rule.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive: !rule.isActive }),
@@ -191,7 +192,7 @@ export function AdminTriageRulesView({
     setError(null);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/admin/triage-rules/${rule.id}`, {
+      const res = await staffFetch(`/api/admin/triage-rules/${rule.id}`, {
         method: "DELETE",
       });
       const json = (await res.json().catch(() => null)) as {
@@ -216,7 +217,7 @@ export function AdminTriageRulesView({
     setSimulating(true);
     setError(null);
     try {
-      const res = await fetch("/api/admin/triage-rules/simulate", {
+      const res = await staffFetch("/api/admin/triage-rules/simulate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

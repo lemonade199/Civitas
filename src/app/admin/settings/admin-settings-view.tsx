@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { staffFetch } from "@/lib/client/fetch-with-timeout";
 import type { SlaMode } from "@/lib/sla";
 import { formatWibDateTime } from "@/lib/public-tracking";
 import type { AdminSettingsData } from "@/lib/server/admin";
@@ -34,7 +35,7 @@ export function AdminSettingsView({ data }: { data: AdminSettingsData }) {
     setSavedNotice(null);
 
     try {
-      const res = await fetch("/api/admin/settings", {
+      const res = await staffFetch("/api/admin/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { staffFetch } from "@/lib/client/fetch-with-timeout";
 import type {
   AdminAuditLogRow,
   AdminAuditLogsData,
@@ -151,7 +152,7 @@ export function AdminAuditLogsView({ data }: { data: AdminAuditLogsData }) {
     setBusyMode("ticket");
     setActionError(null);
     try {
-      const res = await fetch("/api/admin/audit-logs/verify", {
+      const res = await staffFetch("/api/admin/audit-logs/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: "ticket", ticketId: selectedTicketId }),
@@ -187,7 +188,7 @@ export function AdminAuditLogsView({ data }: { data: AdminAuditLogsData }) {
     setBusyMode("all");
     setActionError(null);
     try {
-      const res = await fetch("/api/admin/audit-logs/verify", {
+      const res = await staffFetch("/api/admin/audit-logs/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: "all" }),
@@ -217,7 +218,7 @@ export function AdminAuditLogsView({ data }: { data: AdminAuditLogsData }) {
     setBusyMode("simulate_tamper");
     setActionError(null);
     try {
-      const res = await fetch("/api/admin/audit-logs/verify", {
+      const res = await staffFetch("/api/admin/audit-logs/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -24,6 +24,7 @@ const URL_ERROR_MESSAGES: Record<string, string> = {
     "Layanan autentikasi belum aktif di lingkungan ini. Hubungi administrator sistem.",
   inactive: "Akun Anda sedang nonaktif. Hubungi Admin platform.",
   unauthorized: "Anda tidak memiliki izin mengakses halaman tersebut.",
+  session_expired: "Sesi Anda telah berakhir. Silakan login kembali.",
 };
 
 const INITIAL_STATE: LoginFormState = { error: null };

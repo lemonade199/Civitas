@@ -15,6 +15,10 @@ import { detectEvidenceMimeFromBytes } from "../src/lib/validations/report.ts";
 import { verifyCronSecret } from "../src/lib/validations/admin.ts";
 import { isSameOriginRequest } from "../src/lib/server/origin.ts";
 import { fetchAllPages } from "../src/lib/server/pagination.ts";
+import {
+  buildSessionExpiredLoginUrl,
+  fetchWithTimeout,
+} from "../src/lib/client/fetch-with-timeout.ts";
 
 // 1. DB-SEC-02: x-real-ip & x-forwarded-for proxy trust hardening
 const spoofHeaders = new Headers({
@@ -496,5 +500,49 @@ const rootLayoutSrc = fs.readFileSync(
 assert.equal(rootLayoutSrc.includes("CivitasProvider"), false);
 assert.equal(rootLayoutSrc.includes("civitas-context"), false);
 assert.equal(rootLayoutSrc.includes("mock-data"), false);
+
+// HIGH-08: 401 session expiry handling & fetch timeout across all 9 staff views
+assert.equal(typeof fetchWithTimeout, "function");
+assert.equal(
+  buildSessionExpiredLoginUrl("/admin/users?page=2"),
+  "/login?next=%2Fadmin%2Fusers%3Fpage%3D2&error=session_expired",
+);
+assert.equal(
+  buildSessionExpiredLoginUrl("//evil.com"),
+  "/login?error=session_expired",
+);
+assert.equal(
+  buildSessionExpiredLoginUrl("https://evil.com"),
+  "/login?error=session_expired",
+);
+
+const loginFormSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/login/login-form.tsx"),
+  "utf8",
+);
+assert.ok(loginFormSrc.includes("session_expired"));
+
+for (const relPath of [
+  "src/app/officer/tickets/[id]/officer-ticket-detail-view.tsx",
+  "src/app/admin/agencies/admin-agencies-view.tsx",
+  "src/app/admin/audit-logs/admin-audit-logs-view.tsx",
+  "src/app/admin/escalations/admin-escalations-view.tsx",
+  "src/app/admin/settings/admin-settings-view.tsx",
+  "src/app/admin/sla/admin-sla-view.tsx",
+  "src/app/admin/tickets/admin-tickets-view.tsx",
+  "src/app/admin/triage-rules/admin-triage-rules-view.tsx",
+  "src/app/admin/users/admin-users-view.tsx",
+]) {
+  const src = fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
+  assert.ok(
+    src.includes("staffFetch"),
+    `Expected staffFetch in ${relPath}`,
+  );
+  assert.equal(
+    src.includes("await fetch("),
+    false,
+    `Unexpected bare await fetch( in ${relPath}`,
+  );
+}
 
 console.log("Security hardening checks passed.");

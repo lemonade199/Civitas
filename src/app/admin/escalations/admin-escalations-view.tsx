@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { staffFetch } from "@/lib/client/fetch-with-timeout";
 import { getSlaMetrics } from "@/lib/sla";
 import { formatWibDateTime } from "@/lib/public-tracking";
 import type {
@@ -47,7 +48,7 @@ export function AdminEscalationsView({ data }: { data: AdminEscalationsData }) {
     setRunError(null);
     setRunResult(null);
     try {
-      const res = await fetch("/api/admin/escalations/run", {
+      const res = await staffFetch("/api/admin/escalations/run", {
         method: "POST",
       });
       const json = (await res.json().catch(() => null)) as

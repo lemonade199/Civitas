@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { staffFetch } from "@/lib/client/fetch-with-timeout";
 import { formatWibDateTime } from "@/lib/public-tracking";
 import { STATUS_LABELS, getSlaMetrics, type SlaMode } from "@/lib/sla";
 import type { OfficerTicketDetail } from "@/lib/server/officer";
@@ -119,7 +120,7 @@ export function OfficerTicketDetailView({
     setBusy(true);
     setActionError(null);
     try {
-      const res = await fetch(url, {
+      const res = await staffFetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -163,7 +164,7 @@ export function OfficerTicketDetailView({
       fd.set("isPublic", String(isPublic));
       if (note.trim()) fd.set("publicNote", note.trim());
 
-      const res = await fetch(`/api/officer/tickets/${ticket.id}/evidence`, {
+      const res = await staffFetch(`/api/officer/tickets/${ticket.id}/evidence`, {
         method: "POST",
         body: fd,
       });
