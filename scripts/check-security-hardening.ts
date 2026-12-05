@@ -372,4 +372,27 @@ const nextCfgSrc = fs.readFileSync(
 assert.ok(nextCfgSrc.includes("hostname: supabaseConfig.hostname"));
 assert.ok(nextCfgSrc.includes("protocol: supabaseConfig.protocol"));
 
+// LOW-03: Progressive JPEG inter-scan metadata & post-EOI trailing bytes stripped
+const progressiveJpeg = Buffer.concat([
+  Buffer.from([0xff, 0xd8]), // SOI
+  Buffer.from([0xff, 0xda, 0x00, 0x04, 0x11, 0x22]), // SOS #1 header
+  Buffer.from([0xaa, 0xff, 0x00, 0xbb, 0xff, 0xd0, 0xcc]), // scan #1 with byte-stuffing & RST0
+  Buffer.from([0xff, 0xe1, 0x00, 0x08]), // inter-scan APP1 Exif
+  Buffer.from("Exif\0\0", "latin1"),
+  Buffer.from([0xff, 0xda, 0x00, 0x04, 0x33, 0x44]), // SOS #2 header
+  Buffer.from([0xdd, 0xee]), // scan #2
+  Buffer.from([0xff, 0xd9]), // EOI
+  Buffer.from("TRAILING_PAYLOAD_AFTER_EOI", "latin1"),
+]);
+const cleanedProgJpeg = stripImageMetadata(progressiveJpeg, "image/jpeg");
+assert.equal(cleanedProgJpeg.includes(Buffer.from("Exif")), false);
+assert.equal(
+  cleanedProgJpeg.includes(Buffer.from("TRAILING_PAYLOAD_AFTER_EOI")),
+  false,
+);
+assert.equal(cleanedProgJpeg.includes(Buffer.from([0xaa, 0xff, 0x00, 0xbb])), true);
+assert.equal(cleanedProgJpeg.includes(Buffer.from([0xdd, 0xee])), true);
+assert.equal(cleanedProgJpeg[cleanedProgJpeg.length - 2], 0xff);
+assert.equal(cleanedProgJpeg[cleanedProgJpeg.length - 1], 0xd9);
+
 console.log("Security hardening checks passed.");

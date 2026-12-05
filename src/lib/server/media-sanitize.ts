@@ -126,10 +126,43 @@ function stripJpegMetadata(bytes: Uint8Array): Buffer {
       continue;
     }
 
-    // Start of Scan: copy entropy-coded payload through EOI verbatim
+    // Start of Scan: copy SOS header + entropy-coded scan data, then continue for progressive scans / EOI
     if (marker === 0xda) {
-      parts.push(bytes.subarray(offset));
-      break;
+      if (offset + 3 >= bytes.length) {
+        parts.push(bytes.subarray(offset));
+        break;
+      }
+      const sosLength = (bytes[offset + 2] << 8) | bytes[offset + 3];
+      if (sosLength < 2 || offset + 2 + sosLength > bytes.length) {
+        parts.push(bytes.subarray(offset));
+        break;
+      }
+      const scanStart = offset + 2 + sosLength;
+      let scanPos = scanStart;
+      while (scanPos < bytes.length) {
+        if (bytes[scanPos] !== 0xff) {
+          scanPos += 1;
+          continue;
+        }
+        if (scanPos + 1 >= bytes.length) {
+          scanPos = bytes.length;
+          break;
+        }
+        const nextByte = bytes[scanPos + 1];
+        // Byte-stuffing (0xFF 0x00), fill bytes (0xFF 0xFF), or restart markers (RST0-RST7) stay inside scan
+        if (
+          nextByte === 0x00 ||
+          nextByte === 0xff ||
+          (nextByte >= 0xd0 && nextByte <= 0xd7)
+        ) {
+          scanPos += 2;
+          continue;
+        }
+        break;
+      }
+      parts.push(bytes.subarray(offset, scanPos));
+      offset = scanPos;
+      continue;
     }
 
     if (offset + 3 >= bytes.length) {
