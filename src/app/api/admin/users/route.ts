@@ -95,7 +95,14 @@ export async function POST(request: Request) {
   });
 
   if (profileErr) {
-    await admin.auth.admin.deleteUser(createdUserId).catch(() => {});
+    const { error: rollbackErr } =
+      await admin.auth.admin.deleteUser(createdUserId);
+    if (rollbackErr) {
+      console.error("[admin/users] auth rollback failed", {
+        userId: createdUserId,
+        message: rollbackErr.message,
+      });
+    }
     return NextResponse.json(
       { error: "Gagal menyimpan profil staf." },
       { status: 500, headers: noStore },

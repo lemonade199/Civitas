@@ -102,13 +102,11 @@ export async function POST(request: Request) {
       { status: 200, headers: NO_STORE },
     );
   } catch (err) {
+    console.error("[api/admin/audit-logs/verify] verification failed", {
+      message: err instanceof Error ? err.message : "unknown",
+    });
     return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Gagal menjalankan verifikasi integritas audit.",
-      },
+      { error: "Gagal menjalankan verifikasi integritas audit." },
       { status: 500, headers: NO_STORE },
     );
   }

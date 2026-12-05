@@ -1,5 +1,22 @@
 import type { NextConfig } from "next";
 
+function resolveSupabaseOrigin(): string {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (raw) {
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        return parsed.origin;
+      }
+    } catch {
+      // fall back below
+    }
+  }
+  return "https://*.supabase.co";
+}
+
+const supabaseOrigin = resolveSupabaseOrigin();
+
 const scriptSrc =
   process.env.NODE_ENV === "production"
     ? "script-src 'self' 'unsafe-inline'"
@@ -9,9 +26,9 @@ const cspHeader = [
   "default-src 'self'",
   scriptSrc,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data: https://*.supabase.co",
+  `img-src 'self' blob: data: ${supabaseOrigin}`,
   "font-src 'self' data:",
-  "connect-src 'self' https://*.supabase.co",
+  `connect-src 'self' ${supabaseOrigin}`,
   "object-src 'none'",
   "frame-ancestors 'none'",
   "base-uri 'self'",

@@ -22,19 +22,24 @@ function getAllowedOrigins(request: Request, env: NodeJS.ProcessEnv): Set<string
     // ignore malformed request.url
   }
 
-  const forwardedHost =
-    env.VERCEL === "1"
-      ? request.headers.get("x-forwarded-host")?.split(",")[0]?.trim()
-      : null;
-  const host = forwardedHost || request.headers.get("host")?.trim();
-  if (host) {
-    const hostOrigin = parseOrigin(`${requestProtocol}//${host}`);
-    if (hostOrigin) allowed.add(hostOrigin);
+  const appOrigin = env.NEXT_PUBLIC_APP_URL
+    ? parseOrigin(env.NEXT_PUBLIC_APP_URL)
+    : null;
+  if (appOrigin) {
+    allowed.add(appOrigin);
   }
 
-  if (env.NEXT_PUBLIC_APP_URL) {
-    const appOrigin = parseOrigin(env.NEXT_PUBLIC_APP_URL);
-    if (appOrigin) allowed.add(appOrigin);
+  const strictProdAllowlist = env.NODE_ENV === "production" && Boolean(appOrigin);
+  if (!strictProdAllowlist) {
+    const forwardedHost =
+      env.VERCEL === "1"
+        ? request.headers.get("x-forwarded-host")?.split(",")[0]?.trim()
+        : null;
+    const host = forwardedHost || request.headers.get("host")?.trim();
+    if (host) {
+      const hostOrigin = parseOrigin(`${requestProtocol}//${host}`);
+      if (hostOrigin) allowed.add(hostOrigin);
+    }
   }
 
   if (env.VERCEL === "1" && env.VERCEL_URL) {
