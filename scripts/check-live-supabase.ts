@@ -121,12 +121,16 @@ async function main() {
   );
 
   // 4. Verify ticket-evidence Storage bucket upload, anon denial, and cleanup
-  const probePath = `_healthcheck/${Date.now()}-${Math.random().toString(36).slice(2)}.txt`;
+  const probePath = `_healthcheck/${Date.now()}-${Math.random().toString(36).slice(2)}.png`;
+  const valid1x1Png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
   try {
     const { error: uploadErr } = await admin.storage
       .from("ticket-evidence")
-      .upload(probePath, Buffer.from("civitas-live-probe"), {
-        contentType: "text/plain",
+      .upload(probePath, valid1x1Png, {
+        contentType: "image/png",
         upsert: false,
       });
     assert.equal(uploadErr, null, "Expected service_role storage upload");

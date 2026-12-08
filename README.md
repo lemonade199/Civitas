@@ -93,6 +93,7 @@ Salin `.env.example` menjadi `.env.local` dan isi kredensial project Supabase An
    - `supabase/migrations/202612050010_protect_last_active_admin.sql`
    - `supabase/migrations/202612050011_report_idempotency.sql`
    - `supabase/migrations/202612050012_evidence_limit_atomic.sql`
+   - `supabase/migrations/202612080013_grant_table_privileges.sql`
 3. Jalankan `supabase/seed.sql` untuk mengisi data awal 5 instansi, `triage_rules`, dan `system_settings`.
 4. Buat user pertama di **Authentication → Users**, lalu masukkan baris `ADMIN` / `OFFICER` ke `public.profiles` sesuai petunjuk komentar di bagian bawah `supabase/seed.sql`.
 
@@ -110,7 +111,7 @@ pnpm build      # Production build
 
 ### Health Check & Deployment ke Vercel
 
-1. Siapkan project Supabase dan jalankan seluruh migrasi SQL (`0001` s.d. `0012`) serta `supabase/seed.sql`.
+1. Siapkan project Supabase dan jalankan seluruh migrasi SQL (`0001` s.d. `0013`) serta `supabase/seed.sql`.
 2. Konfigurasikan Environment Variables di Vercel:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
