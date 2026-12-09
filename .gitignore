@@ -36,3 +36,7 @@ coverage/
 
 # QA Artifacts
 qa-artifacts/
+
+# Vercel & Supabase CLI temp
+.vercel/
+supabase/.temp/
