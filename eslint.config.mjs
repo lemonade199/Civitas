@@ -13,6 +13,7 @@ const eslintConfig = defineConfig([
     "mockup/**",
     "civitas-mockup-v3/**",
     "civitas-standalone.html",
+    "qa-artifacts/**",
   ]),
 ]);
 
