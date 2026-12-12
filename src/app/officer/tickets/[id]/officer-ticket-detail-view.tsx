@@ -469,53 +469,60 @@ export function OfficerTicketDetailView({
                 </div>
               )}
 
-              <form
-                onSubmit={handleEvidenceSubmit}
-                className="space-y-3 rounded-md border bg-muted/30 p-3 text-xs"
-              >
-                <p className="font-semibold text-primary">
-                  Unggah Bukti Penyelesaian (JPG/PNG/WebP/PDF, maks. 4 MB)
+              {isClosed ? (
+                <p className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
+                  Tiket sudah berstatus final (Selesai/Ditolak). Unggah bukti
+                  tindak lanjut tidak lagi tersedia.
                 </p>
-                <input
-                  ref={evidenceInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,application/pdf"
-                  onChange={(e) =>
-                    setEvidenceFile(e.target.files?.[0] ?? null)
-                  }
-                  className="block w-full text-xs"
-                  aria-label="Pilih file bukti penyelesaian"
-                />
-                <Input
-                  value={evidenceNote}
-                  onChange={(e) => setEvidenceNote(e.target.value)}
-                  placeholder="Keterangan singkat bukti (opsional)"
-                  maxLength={500}
-                />
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={evidencePublic}
-                      onChange={(e) => setEvidencePublic(e.target.checked)}
-                    />
-                    <span>Tampilkan di halaman tracking publik</span>
-                  </label>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    variant="outline"
-                    disabled={busy || !evidenceFile}
-                  >
-                    {busy ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Upload className="h-4 w-4" />
-                    )}
-                    Unggah Bukti
-                  </Button>
-                </div>
-              </form>
+              ) : (
+                <form
+                  onSubmit={handleEvidenceSubmit}
+                  className="space-y-3 rounded-md border bg-muted/30 p-3 text-xs"
+                >
+                  <p className="font-semibold text-primary">
+                    Unggah Bukti Penyelesaian (JPG/PNG/WebP/PDF, maks. 4 MB)
+                  </p>
+                  <input
+                    ref={evidenceInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,application/pdf"
+                    onChange={(e) =>
+                      setEvidenceFile(e.target.files?.[0] ?? null)
+                    }
+                    className="block w-full text-xs"
+                    aria-label="Pilih file bukti penyelesaian"
+                  />
+                  <Input
+                    value={evidenceNote}
+                    onChange={(e) => setEvidenceNote(e.target.value)}
+                    placeholder="Keterangan singkat bukti (opsional)"
+                    maxLength={500}
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={evidencePublic}
+                        onChange={(e) => setEvidencePublic(e.target.checked)}
+                      />
+                      <span>Tampilkan di halaman tracking publik</span>
+                    </label>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      variant="outline"
+                      disabled={busy || !evidenceFile}
+                    >
+                      {busy ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Upload className="h-4 w-4" />
+                      )}
+                      Unggah Bukti
+                    </Button>
+                  </div>
+                </form>
+              )}
             </CardContent>
           </Card>
 
@@ -690,50 +697,57 @@ export function OfficerTicketDetailView({
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleAddNote} className="space-y-3">
-                <div>
-                  <label
-                    htmlFor="officer-public-note"
-                    className="mb-1 block text-xs font-medium"
+              {isClosed ? (
+                <p className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
+                  Tiket sudah berstatus final (Selesai/Ditolak). Penambahan
+                  catatan tidak lagi tersedia.
+                </p>
+              ) : (
+                <form onSubmit={handleAddNote} className="space-y-3">
+                  <div>
+                    <label
+                      htmlFor="officer-public-note"
+                      className="mb-1 block text-xs font-medium"
+                    >
+                      Catatan Publik (Terlihat Warga)
+                    </label>
+                    <textarea
+                      id="officer-public-note"
+                      rows={2}
+                      value={publicNote}
+                      onChange={(e) => setPublicNote(e.target.value)}
+                      placeholder="Contoh: Tim teknis sudah tiba di lokasi..."
+                      className="w-full rounded-md border bg-card px-3 py-2 text-xs"
+                      maxLength={2000}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="officer-internal-note"
+                      className="mb-1 block text-xs font-medium"
+                    >
+                      Catatan Internal (Khusus Staf)
+                    </label>
+                    <textarea
+                      id="officer-internal-note"
+                      rows={2}
+                      value={internalNote}
+                      onChange={(e) => setInternalNote(e.target.value)}
+                      placeholder="Catatan koordinasi internal..."
+                      className="w-full rounded-md border bg-card px-3 py-2 text-xs"
+                      maxLength={2000}
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    className="w-full"
+                    disabled={busy || (!publicNote.trim() && !internalNote.trim())}
                   >
-                    Catatan Publik (Terlihat Warga)
-                  </label>
-                  <textarea
-                    id="officer-public-note"
-                    rows={2}
-                    value={publicNote}
-                    onChange={(e) => setPublicNote(e.target.value)}
-                    placeholder="Contoh: Tim teknis sudah tiba di lokasi..."
-                    className="w-full rounded-md border bg-card px-3 py-2 text-xs"
-                    maxLength={2000}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="officer-internal-note"
-                    className="mb-1 block text-xs font-medium"
-                  >
-                    Catatan Internal (Khusus Staf)
-                  </label>
-                  <textarea
-                    id="officer-internal-note"
-                    rows={2}
-                    value={internalNote}
-                    onChange={(e) => setInternalNote(e.target.value)}
-                    placeholder="Catatan koordinasi internal..."
-                    className="w-full rounded-md border bg-card px-3 py-2 text-xs"
-                    maxLength={2000}
-                  />
-                </div>
-                <Button
-                  type="submit"
-                  size="sm"
-                  className="w-full"
-                  disabled={busy || (!publicNote.trim() && !internalNote.trim())}
-                >
-                  Simpan Catatan
-                </Button>
-              </form>
+                    Simpan Catatan
+                  </Button>
+                </form>
+              )}
             </CardContent>
           </Card>
         </aside>
