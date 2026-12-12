@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { staffFetch } from "@/lib/client/fetch-with-timeout";
+import { useNowMs } from "@/lib/client/use-now-ms";
 import { formatWibDateTime } from "@/lib/public-tracking";
 import { STATUS_LABELS, getSlaMetrics, type SlaMode } from "@/lib/sla";
 import type { OfficerTicketDetail } from "@/lib/server/officer";
@@ -69,7 +70,7 @@ export function OfficerTicketDetailView({
     (s) => s !== "COMPLETED",
   );
 
-  const [nowMs, setNowMs] = useState(initialNowMs);
+  const nowMs = useNowMs(initialNowMs);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -107,11 +108,6 @@ export function OfficerTicketDetailView({
     string | null
   >(null);
   const busyRef = useRef(false);
-
-  useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => clearInterval(id);
-  }, []);
 
   const sla = getSlaMetrics(ticket, nowMs, slaMode);
   const isClosed =

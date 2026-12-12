@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { getSlaMetrics, type SlaMode } from "@/lib/sla";
 import { fetchWithTimeout } from "@/lib/client/fetch-with-timeout";
+import { useNowMs } from "@/lib/client/use-now-ms";
 import type { PublicAuditVerificationResponse } from "@/lib/server/audit-logs";
 import { formatWibDateTime, type PublicTicketDetail } from "@/lib/public-tracking";
 import {
@@ -48,7 +49,10 @@ export function TrackDetailView({
   const { ticket, events, evidence, privateEvidenceCount, audit, similarTickets } =
     detail;
 
-  const [nowMs, setNowMs] = useState(initialNowMs);
+  const isClosed =
+    ticket.status === "COMPLETED" || ticket.status === "REJECTED";
+  const isRejected = ticket.status === "REJECTED";
+  const nowMs = useNowMs(initialNowMs, 30_000, !isClosed);
   const [supportCount, setSupportCount] = useState(ticket.supportCount);
   const [supported, setSupported] = useState(false);
   const [supporting, setSupporting] = useState(false);
@@ -57,18 +61,6 @@ export function TrackDetailView({
   const [auditCheck, setAuditCheck] =
     useState<PublicAuditVerificationResponse | null>(null);
   const [auditCheckError, setAuditCheckError] = useState<string | null>(null);
-
-  const isClosed =
-    ticket.status === "COMPLETED" || ticket.status === "REJECTED";
-  const isRejected = ticket.status === "REJECTED";
-
-  useEffect(() => {
-    if (isClosed) return;
-    const id = setInterval(() => {
-      setNowMs(Date.now());
-    }, 30_000);
-    return () => clearInterval(id);
-  }, [isClosed]);
 
   const sla = getSlaMetrics(ticket, nowMs, slaMode);
 

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useNowMs } from "@/lib/client/use-now-ms";
 import {
   PRIORITY_LABELS,
   STATUS_LABELS,
@@ -83,12 +84,7 @@ export function OfficerTicketsView({
   const [sortBy, setSortBy] = useState<
     "DATE_DESC" | "SLA_ASC" | "URGENCY_DESC"
   >(initialFilters.sort);
-  const [nowMs, setNowMs] = useState(data.fetchedAtMs);
-
-  useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => clearInterval(id);
-  }, []);
+  const nowMs = useNowMs(data.fetchedAtMs);
 
   const navigateWithFilters = (
     next: Partial<OfficerTicketsFilters> & { page?: number },

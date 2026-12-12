@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { staffFetch } from "@/lib/client/fetch-with-timeout";
+import { useNowMs } from "@/lib/client/use-now-ms";
 import { getSlaMetrics } from "@/lib/sla";
 import { formatWibDateTime } from "@/lib/public-tracking";
 import type {
@@ -32,16 +33,11 @@ import { AlertCircle, AlertTriangle, Info, Loader2, Play } from "lucide-react";
 
 export function AdminEscalationsView({ data }: { data: AdminEscalationsData }) {
   const router = useRouter();
-  const [nowMs, setNowMs] = useState(data.fetchedAtMs);
+  const nowMs = useNowMs(data.fetchedAtMs);
   const [running, setRunning] = useState(false);
   const busyRef = useRef(false);
   const [runError, setRunError] = useState<string | null>(null);
   const [runResult, setRunResult] = useState<EscalationRunResult | null>(null);
-
-  useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => clearInterval(id);
-  }, []);
 
   const handleRunEscalation = async () => {
     if (busyRef.current || running) return;

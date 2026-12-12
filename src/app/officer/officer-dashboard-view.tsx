@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useNowMs } from "@/lib/client/use-now-ms";
 import { getSlaMetrics } from "@/lib/sla";
 import type { OfficerDashboardData } from "@/lib/server/officer";
 import {
@@ -34,12 +35,7 @@ export function OfficerDashboardView({ data }: { data: OfficerDashboardData }) {
   const [sortBy, setSortBy] = useState<"PRIORITY" | "SLA" | "DATE" | "STATUS">(
     "PRIORITY",
   );
-  const [nowMs, setNowMs] = useState(data.fetchedAtMs);
-
-  useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => clearInterval(id);
-  }, []);
+  const nowMs = useNowMs(data.fetchedAtMs);
 
   const sortedInbox = useMemo(() => {
     const active = data.tickets.filter(

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { staffFetch } from "@/lib/client/fetch-with-timeout";
+import { useNowMs } from "@/lib/client/use-now-ms";
 import { PRIORITY_LABELS, STATUS_LABELS } from "@/lib/sla";
 import type { AdminTicketRow, AdminTicketsData } from "@/lib/server/admin";
 import { ADMIN_REPORT_CATEGORIES } from "@/lib/validations/admin";
@@ -56,7 +57,7 @@ export function AdminTicketsView({
   const [statusFilter, setStatusFilter] = useState(initialFilters.status);
   const [priorityFilter, setPriorityFilter] = useState(initialFilters.priority);
   const [slaFilter, setSlaFilter] = useState(initialFilters.sla);
-  const [nowMs, setNowMs] = useState(data.fetchedAtMs);
+  const nowMs = useNowMs(data.fetchedAtMs);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -75,11 +76,6 @@ export function AdminTicketsView({
   const [slaTarget, setSlaTarget] = useState<AdminTicketRow | null>(null);
   const [slaMinutes, setSlaMinutes] = useState(1440);
   const [slaReason, setSlaReason] = useState("");
-
-  useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => clearInterval(id);
-  }, []);
 
   const activeAgencies = useMemo(
     () => data.agencies.filter((a) => a.isActive),

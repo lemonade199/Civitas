@@ -10,9 +10,6 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    "mockup/**",
-    "civitas-mockup-v3/**",
-    "civitas-standalone.html",
     "qa-artifacts/**",
   ]),
 ]);

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { staffFetch } from "@/lib/client/fetch-with-timeout";
+import { useNowMs } from "@/lib/client/use-now-ms";
 import {
   formatSlaMinutesLabel,
   getSlaBadgeVariant,
@@ -44,7 +45,7 @@ export function AdminSlaView({ data }: { data: AdminSlaData }) {
   const router = useRouter();
   const [healthFilter, setHealthFilter] = useState<string>("ALL");
   const [agencyFilter, setAgencyFilter] = useState<string>("ALL");
-  const [nowMs, setNowMs] = useState(data.fetchedAtMs);
+  const nowMs = useNowMs(data.fetchedAtMs);
 
   const [editingTicket, setEditingTicket] = useState<AdminTicketRow | null>(
     null,
@@ -55,11 +56,6 @@ export function AdminSlaView({ data }: { data: AdminSlaData }) {
   const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
-
-  useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => clearInterval(id);
-  }, []);
 
   const enriched = useMemo(() => {
     return data.tickets
