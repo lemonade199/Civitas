@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 export default function TransparencyLoading() {
   return (
     <div
-      className="space-y-6"
+      className="mx-auto max-w-7xl px-4 py-8 space-y-6"
       aria-busy="true"
       aria-label="Memuat dashboard transparansi"
     >

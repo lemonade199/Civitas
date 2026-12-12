@@ -18,7 +18,7 @@ export default function TransparencyError({
   reset: () => void;
 }) {
   return (
-    <div className="mx-auto max-w-2xl py-8">
+    <div className="mx-auto max-w-2xl px-4 py-8">
       <Card className="border-destructive/40">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-destructive">

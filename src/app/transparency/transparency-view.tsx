@@ -111,7 +111,7 @@ export function TransparencyView({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-7xl px-4 py-8 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Badge variant="secondary" className="mb-2">
