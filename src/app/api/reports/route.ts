@@ -10,10 +10,7 @@ import {
   readFormDataWithByteLimit,
   stripImageMetadata,
 } from "@/lib/server/media-sanitize";
-import {
-  getCachedPublicRateLimit,
-  getRuntimeSettings,
-} from "@/lib/server/settings";
+import { getRuntimeSettings } from "@/lib/server/settings";
 import {
   classifyReport,
   computeSlaDeadline,
@@ -95,9 +92,13 @@ export async function POST(request: Request) {
     );
   }
 
-  // Enforce baseline rate limit before any DB call
-  const limitPerMin = getCachedPublicRateLimit();
-  const rate = await checkDistributedRateLimit("report", request, limitPerMin);
+  const admin = createAdminClient();
+  const settings = await getRuntimeSettings(admin);
+  const rate = await checkDistributedRateLimit(
+    "report",
+    request,
+    settings.rateLimitPerMin,
+  );
   if (!rate.allowed) {
     return NextResponse.json(
       {
@@ -233,7 +234,6 @@ export async function POST(request: Request) {
     });
   }
 
-  const admin = createAdminClient();
   if (idempotencyKey) {
     const existingReport = await findExistingReportByIdempotencyKey(
       admin,
@@ -246,8 +246,6 @@ export async function POST(request: Request) {
       });
     }
   }
-
-  const settings = await getRuntimeSettings(admin);
 
   const [{ data: agencies, error: agErr }, { data: rules, error: ruleErr }] =
     await Promise.all([
