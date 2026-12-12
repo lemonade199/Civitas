@@ -214,15 +214,19 @@ export async function PATCH(
         { status: 502, headers: noStore },
       );
     }
-    const { error: revokeErr } = await admin.rpc(
+    const { data: revokedCount, error: revokeErr } = await admin.rpc(
       "admin_revoke_user_sessions",
       { p_user_id: id },
     );
-    if (revokeErr) {
-      console.error("[admin/users] failed to revoke deactivated staff sessions", {
-        userId: id,
-        message: revokeErr.message,
-      });
+    if (revokeErr || revokedCount === -1) {
+      console.warn(
+        "[admin/users] insufficient privilege or error revoking deactivated staff sessions",
+        {
+          userId: id,
+          revokedCount,
+          message: revokeErr?.message ?? "privilege_or_table_error",
+        },
+      );
       return NextResponse.json(
         {
           ok: true,

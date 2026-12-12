@@ -883,4 +883,15 @@ assert.equal(loginKey1.includes("admin@civitas.id"), false);
 assert.equal(loginKey1, loginKey2);
 assert.notEqual(loginKey1, loginKeyOtherIp);
 
+const revokeSignalSql = fs.readFileSync(
+  path.join(
+    process.cwd(),
+    "supabase/migrations/202612120016_revoke_sessions_privilege_signal.sql",
+  ),
+  "utf8",
+);
+assert.ok(revokeSignalSql.includes("RETURN -1;"));
+assert.ok(revokeSignalSql.includes("insufficient_privilege"));
+assert.ok(userPatchSrc.includes("revokedCount === -1"));
+
 console.log("Security hardening checks passed.");
