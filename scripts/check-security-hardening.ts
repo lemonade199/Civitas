@@ -708,4 +708,26 @@ for (const relPath of [
   assert.ok(src.includes("busyRef"), `Expected busyRef in ${relPath}`);
 }
 
+// DB-SEC-05: No direct authenticated FOR ALL write policies & revoke direct table writes
+const revokeDirectWritesSql = fs.readFileSync(
+  path.join(
+    process.cwd(),
+    "supabase/migrations/202612120014_revoke_direct_authenticated_writes.sql",
+  ),
+  "utf8",
+);
+for (const expectedSnippet of [
+  "DROP POLICY IF EXISTS agencies_admin_all",
+  "DROP POLICY IF EXISTS profiles_admin_all",
+  "DROP POLICY IF EXISTS triage_rules_admin_all",
+  "DROP POLICY IF EXISTS system_settings_admin_all",
+  "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public",
+  "FROM PUBLIC, anon, authenticated",
+]) {
+  assert.ok(
+    revokeDirectWritesSql.includes(expectedSnippet),
+    `Expected ${expectedSnippet} in 202612120014_revoke_direct_authenticated_writes.sql`,
+  );
+}
+
 console.log("Security hardening checks passed.");
