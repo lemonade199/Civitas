@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import type { AuthenticatedStaff } from "@/lib/auth/session";
 import { GENESIS_HASH, computeAuditHash } from "@/lib/server/audit";
+import { fetchAllPages } from "@/lib/server/pagination";
 import { getRuntimeSettings } from "@/lib/server/settings";
 import { getEventTypeLabel } from "@/lib/public-tracking";
 import { getSlaMetrics, type SlaMode } from "@/lib/sla";
@@ -264,20 +265,24 @@ async function fetchScopedTickets(
   }
 
   const admin = createAdminClient();
-  let query = admin
-    .from("tickets")
-    .select(
-      "id, tracking_code, title, description, category, location_text, priority, status, urgency_score, triage_reason, matched_keywords, agency_id, is_anonymous, sla_duration_minutes, sla_deadline, is_escalated, transfer_count, support_count, completed_at, created_at, updated_at, agencies(name, code)",
-    )
-    .order("created_at", { ascending: false })
-    .limit(500);
+  const { data, error } = await fetchAllPages<RawTicketJoinRow>((from, to) => {
+    let query = admin
+      .from("tickets")
+      .select(
+        "id, tracking_code, title, description, category, location_text, priority, status, urgency_score, triage_reason, matched_keywords, agency_id, is_anonymous, sla_duration_minutes, sla_deadline, is_escalated, transfer_count, support_count, completed_at, created_at, updated_at, agencies(name, code)",
+      )
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
 
-  if (staff.role !== "ADMIN" && staff.agencyId) {
-    query = query.eq("agency_id", staff.agencyId);
-  }
+    if (staff.role !== "ADMIN" && staff.agencyId) {
+      query = query.eq("agency_id", staff.agencyId);
+    }
 
-  const { data, error } = await query.returns<RawTicketJoinRow[]>();
-  if (error || !data) {
+    return query.returns<RawTicketJoinRow[]>();
+  });
+
+  if (error) {
     return { tickets: [], loadError: true };
   }
   return { tickets: data.map(mapTicketRow), loadError: false };
@@ -375,27 +380,232 @@ export async function getOfficerDashboardData(
   };
 }
 
-export async function getOfficerTicketsList(staff: AuthenticatedStaff): Promise<{
+export interface OfficerTicketsQueryOptions {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  category?: string;
+  status?: string;
+  priority?: string;
+  sla?: string;
+  sort?: "DATE_DESC" | "SLA_ASC" | "URGENCY_DESC";
+}
+
+const VALID_OFFICER_STATUSES = new Set<TicketStatus>([
+  "NEW",
+  "ACCEPTED",
+  "IN_PROGRESS",
+  "COMPLETED",
+  "REJECTED",
+]);
+const VALID_OFFICER_PRIORITIES = new Set<TicketPriority>([
+  "LOW",
+  "MEDIUM",
+  "HIGH",
+  "EMERGENCY",
+]);
+
+function sanitizeOfficerSearch(raw: string | undefined): string {
+  return (raw ?? "").replace(/[,()%*\\]/g, " ").trim().slice(0, 100);
+}
+
+export async function getOfficerTicketsList(
+  staff: AuthenticatedStaff,
+  options: OfficerTicketsQueryOptions = {},
+): Promise<{
   configured: boolean;
   loadError: boolean;
   slaMode: SlaMode;
   agencyName: string;
   fetchedAtMs: number;
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
   tickets: OfficerTicketRow[];
 }> {
   const fetchedAtMs = Date.now();
-  const scoped = await fetchScopedTickets(staff);
-  const slaMode: SlaMode =
-    scoped !== null ? (await getRuntimeSettings(createAdminClient())).slaMode : "CALENDAR";
+  const pageSize = Math.min(Math.max(options.pageSize ?? 8, 1), 100);
+  const requestedPage = Math.max(options.page ?? 1, 1);
+  const agencyName =
+    staff.agencyName ??
+    (staff.role === "ADMIN" ? "Semua Instansi" : "Instansi");
+
+  if (!isSupabaseAdminConfigured()) {
+    return {
+      configured: false,
+      loadError: false,
+      slaMode: "CALENDAR",
+      agencyName,
+      fetchedAtMs,
+      page: 1,
+      pageSize,
+      totalCount: 0,
+      totalPages: 1,
+      tickets: [],
+    };
+  }
+
+  if (staff.role !== "ADMIN" && !staff.agencyId) {
+    return {
+      configured: true,
+      loadError: false,
+      slaMode: "CALENDAR",
+      agencyName,
+      fetchedAtMs,
+      page: 1,
+      pageSize,
+      totalCount: 0,
+      totalPages: 1,
+      tickets: [],
+    };
+  }
+
+  const admin = createAdminClient();
+  const settings = await getRuntimeSettings(admin);
+  const safeQ = sanitizeOfficerSearch(options.q);
+  const category =
+    options.category && options.category !== "ALL" ? options.category : null;
+  const status =
+    options.status && VALID_OFFICER_STATUSES.has(options.status as TicketStatus)
+      ? (options.status as TicketStatus)
+      : null;
+  const priority =
+    options.priority &&
+    VALID_OFFICER_PRIORITIES.has(options.priority as TicketPriority)
+      ? (options.priority as TicketPriority)
+      : null;
+  const sla = options.sla ?? "ALL";
+  const sort = options.sort ?? "DATE_DESC";
+  const nowIso = new Date(fetchedAtMs).toISOString();
+
+  const applyFiltersAndSort = <T,>(query: T): T => {
+    let q = query as ReturnType<
+      ReturnType<typeof admin.from>["select"]
+    >;
+    if (staff.role !== "ADMIN" && staff.agencyId) {
+      q = q.eq("agency_id", staff.agencyId);
+    }
+    if (category) q = q.eq("category", category);
+    if (status) q = q.eq("status", status);
+    if (priority) q = q.eq("priority", priority);
+    if (safeQ) {
+      q = q.or(
+        `tracking_code.ilike.%${safeQ}%,title.ilike.%${safeQ}%,location_text.ilike.%${safeQ}%`,
+      );
+    }
+    if (sla === "OVERDUE") {
+      q = q
+        .in("status", ["NEW", "ACCEPTED", "IN_PROGRESS"])
+        .lte("sla_deadline", nowIso);
+    }
+    if (sort === "SLA_ASC") {
+      q = q.order("sla_deadline", { ascending: true });
+    } else if (sort === "URGENCY_DESC") {
+      q = q.order("urgency_score", { ascending: false });
+    } else {
+      q = q.order("created_at", { ascending: false });
+    }
+    q = q.order("id", { ascending: false });
+    return q as T;
+  };
+
+  const selectFields =
+    "id, tracking_code, title, description, category, location_text, priority, status, urgency_score, triage_reason, matched_keywords, agency_id, is_anonymous, sla_duration_minutes, sla_deadline, is_escalated, transfer_count, support_count, completed_at, created_at, updated_at, agencies(name, code)";
+
+  if (sla === "SAFE" || sla === "WARNING") {
+    const ticketsRes = await fetchAllPages<RawTicketJoinRow>((from, to) =>
+      applyFiltersAndSort(
+        admin
+          .from("tickets")
+          .select(selectFields)
+          .in("status", ["NEW", "ACCEPTED", "IN_PROGRESS"])
+          .gt("sla_deadline", nowIso)
+          .range(from, to),
+      ).returns<RawTicketJoinRow[]>(),
+    );
+
+    if (ticketsRes.error) {
+      return {
+        configured: true,
+        loadError: true,
+        slaMode: settings.slaMode,
+        agencyName,
+        fetchedAtMs,
+        page: 1,
+        pageSize,
+        totalCount: 0,
+        totalPages: 1,
+        tickets: [],
+      };
+    }
+
+    const filteredRows = ticketsRes.data
+      .map(mapTicketRow)
+      .filter(
+        (row) => getSlaMetrics(row, fetchedAtMs, settings.slaMode).health === sla,
+      );
+    const totalCount = filteredRows.length;
+    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+    const safePage = Math.min(requestedPage, totalPages);
+    const pagedRows = filteredRows.slice(
+      (safePage - 1) * pageSize,
+      safePage * pageSize,
+    );
+
+    return {
+      configured: true,
+      loadError: false,
+      slaMode: settings.slaMode,
+      agencyName,
+      fetchedAtMs,
+      page: safePage,
+      pageSize,
+      totalCount,
+      totalPages,
+      tickets: pagedRows,
+    };
+  }
+
+  const from = (requestedPage - 1) * pageSize;
+  const to = from + pageSize - 1;
+  const { data, count, error } = await applyFiltersAndSort(
+    admin
+      .from("tickets")
+      .select(selectFields, { count: "exact" })
+      .range(from, to),
+  ).returns<RawTicketJoinRow[]>();
+
+  if (error) {
+    return {
+      configured: true,
+      loadError: true,
+      slaMode: settings.slaMode,
+      agencyName,
+      fetchedAtMs,
+      page: 1,
+      pageSize,
+      totalCount: 0,
+      totalPages: 1,
+      tickets: [],
+    };
+  }
+
+  const totalCount = count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const safePage = Math.min(requestedPage, totalPages);
+
   return {
-    configured: scoped !== null,
-    loadError: scoped?.loadError ?? false,
-    slaMode,
-    agencyName:
-      staff.agencyName ??
-      (staff.role === "ADMIN" ? "Semua Instansi" : "Instansi"),
+    configured: true,
+    loadError: false,
+    slaMode: settings.slaMode,
+    agencyName,
     fetchedAtMs,
-    tickets: scoped?.tickets ?? [],
+    page: safePage,
+    pageSize,
+    totalCount,
+    totalPages,
+    tickets: (data ?? []).map(mapTicketRow),
   };
 }
 

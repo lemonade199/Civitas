@@ -4,6 +4,7 @@ import { getCurrentStaff, type AuthenticatedStaff } from "@/lib/auth/session";
 import { isSameOriginRequest } from "@/lib/server/origin";
 import { checkDistributedRateLimitByKey } from "@/lib/server/rate-limit-distributed";
 import { runWithAuditChainRetry } from "@/lib/server/officer";
+import { fetchAllPages } from "@/lib/server/pagination";
 import { getRuntimeSettings } from "@/lib/server/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
@@ -78,12 +79,25 @@ export interface AdminDashboardData {
   recentTickets: AdminTicketRow[];
 }
 
+export interface AdminTicketsQueryOptions {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  agencyId?: string;
+  status?: string;
+  priority?: string;
+  sla?: string;
+}
+
 export interface AdminTicketsData {
   configured: boolean;
   loadError: boolean;
   slaMode: SlaMode;
   fetchedAtMs: number;
+  page: number;
+  pageSize: number;
   totalCount: number;
+  totalPages: number;
   truncated: boolean;
   tickets: AdminTicketRow[];
   agencies: AdminAgencyOption[];
@@ -572,12 +586,15 @@ export async function getAdminDashboardData(): Promise<AdminDashboardData> {
   const settings = await getRuntimeSettings(admin);
 
   const [ticketsRes, agenciesRes, profilesRes] = await Promise.all([
-    admin
-      .from("tickets")
-      .select(TICKET_SELECT_FIELDS)
-      .order("created_at", { ascending: false })
-      .limit(1000)
-      .returns<RawAdminTicketRow[]>(),
+    fetchAllPages<RawAdminTicketRow>((from, to) =>
+      admin
+        .from("tickets")
+        .select(TICKET_SELECT_FIELDS)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to)
+        .returns<RawAdminTicketRow[]>(),
+    ),
     admin
       .from("agencies")
       .select("id, name, code, is_active")
@@ -694,15 +711,43 @@ export async function getAdminDashboardData(): Promise<AdminDashboardData> {
   };
 }
 
-export async function getAdminTicketsData(): Promise<AdminTicketsData> {
+const VALID_TICKET_STATUSES = new Set<TicketStatus>([
+  "NEW",
+  "ACCEPTED",
+  "IN_PROGRESS",
+  "COMPLETED",
+  "REJECTED",
+]);
+const VALID_TICKET_PRIORITIES = new Set<TicketPriority>([
+  "LOW",
+  "MEDIUM",
+  "HIGH",
+  "EMERGENCY",
+]);
+const TICKET_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function sanitizePostgrestSearch(raw: string | undefined): string {
+  return (raw ?? "").replace(/[,()%*\\]/g, " ").trim().slice(0, 100);
+}
+
+export async function getAdminTicketsData(
+  options: AdminTicketsQueryOptions = {},
+): Promise<AdminTicketsData> {
   const fetchedAtMs = Date.now();
+  const pageSize = Math.min(Math.max(options.pageSize ?? 10, 1), 100);
+  const requestedPage = Math.max(options.page ?? 1, 1);
+
   if (!isSupabaseAdminConfigured()) {
     return {
       configured: false,
       loadError: false,
       slaMode: "CALENDAR",
       fetchedAtMs,
+      page: 1,
+      pageSize,
       totalCount: 0,
+      totalPages: 1,
       truncated: false,
       tickets: [],
       agencies: [],
@@ -711,15 +756,200 @@ export async function getAdminTicketsData(): Promise<AdminTicketsData> {
 
   const admin = createAdminClient();
   const settings = await getRuntimeSettings(admin);
+  const safeQ = sanitizePostgrestSearch(options.q);
+  const agencyId =
+    options.agencyId && TICKET_UUID_RE.test(options.agencyId)
+      ? options.agencyId
+      : null;
+  const status =
+    options.status && VALID_TICKET_STATUSES.has(options.status as TicketStatus)
+      ? (options.status as TicketStatus)
+      : null;
+  const priority =
+    options.priority &&
+    VALID_TICKET_PRIORITIES.has(options.priority as TicketPriority)
+      ? (options.priority as TicketPriority)
+      : null;
+  const sla = options.sla ?? "ALL";
+  const nowIso = new Date(fetchedAtMs).toISOString();
 
-  const [ticketsRes, countRes, agenciesRes] = await Promise.all([
-    admin
-      .from("tickets")
-      .select(TICKET_SELECT_FIELDS)
-      .order("created_at", { ascending: false })
-      .limit(1000)
-      .returns<RawAdminTicketRow[]>(),
-    admin.from("tickets").select("id", { count: "exact", head: true }),
+  const applyBaseFilters = <T,>(query: T): T => {
+    let q = query as ReturnType<
+      ReturnType<typeof admin.from>["select"]
+    >;
+    if (agencyId) q = q.eq("agency_id", agencyId);
+    if (status) q = q.eq("status", status);
+    if (priority) q = q.eq("priority", priority);
+    if (safeQ) {
+      q = q.or(
+        `tracking_code.ilike.%${safeQ}%,title.ilike.%${safeQ}%,location_text.ilike.%${safeQ}%`,
+      );
+    }
+    if (sla === "ESCALATED") {
+      q = q.eq("is_escalated", true);
+    } else if (sla === "OVERDUE") {
+      q = q
+        .in("status", ["NEW", "ACCEPTED", "IN_PROGRESS"])
+        .lte("sla_deadline", nowIso);
+    }
+    return q as T;
+  };
+
+  const agenciesPromise = admin
+    .from("agencies")
+    .select("id, name, code, is_active")
+    .order("name", { ascending: true })
+    .returns<
+      Array<{ id: string; name: string; code: string; is_active: boolean }>
+    >();
+
+  if (sla === "SAFE" || sla === "WARNING") {
+    const [ticketsRes, agenciesRes] = await Promise.all([
+      fetchAllPages<RawAdminTicketRow>((from, to) =>
+        applyBaseFilters(
+          admin
+            .from("tickets")
+            .select(TICKET_SELECT_FIELDS)
+            .in("status", ["NEW", "ACCEPTED", "IN_PROGRESS"])
+            .gt("sla_deadline", nowIso)
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, to),
+        ).returns<RawAdminTicketRow[]>(),
+      ),
+      agenciesPromise,
+    ]);
+
+    if (ticketsRes.error || agenciesRes.error) {
+      return {
+        configured: true,
+        loadError: true,
+        slaMode: settings.slaMode,
+        fetchedAtMs,
+        page: 1,
+        pageSize,
+        totalCount: 0,
+        totalPages: 1,
+        truncated: false,
+        tickets: [],
+        agencies: [],
+      };
+    }
+
+    const filteredRows = ticketsRes.data
+      .map(mapAdminTicketRow)
+      .filter(
+        (row) => getSlaMetrics(row, fetchedAtMs, settings.slaMode).health === sla,
+      );
+    const totalCount = filteredRows.length;
+    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+    const safePage = Math.min(requestedPage, totalPages);
+    const pagedRows = filteredRows.slice(
+      (safePage - 1) * pageSize,
+      safePage * pageSize,
+    );
+
+    return {
+      configured: true,
+      loadError: false,
+      slaMode: settings.slaMode,
+      fetchedAtMs,
+      page: safePage,
+      pageSize,
+      totalCount,
+      totalPages,
+      truncated: ticketsRes.truncated,
+      tickets: pagedRows,
+      agencies: (agenciesRes.data ?? []).map((a) => ({
+        id: a.id,
+        name: a.name,
+        code: a.code,
+        isActive: a.is_active,
+      })),
+    };
+  }
+
+  const from = (requestedPage - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  const [ticketsRes, agenciesRes] = await Promise.all([
+    applyBaseFilters(
+      admin
+        .from("tickets")
+        .select(TICKET_SELECT_FIELDS, { count: "exact" })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to),
+    ).returns<RawAdminTicketRow[]>(),
+    agenciesPromise,
+  ]);
+
+  if (ticketsRes.error || agenciesRes.error) {
+    return {
+      configured: true,
+      loadError: true,
+      slaMode: settings.slaMode,
+      fetchedAtMs,
+      page: 1,
+      pageSize,
+      totalCount: 0,
+      totalPages: 1,
+      truncated: false,
+      tickets: [],
+      agencies: [],
+    };
+  }
+
+  const totalCount = ticketsRes.count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const safePage = Math.min(requestedPage, totalPages);
+
+  return {
+    configured: true,
+    loadError: false,
+    slaMode: settings.slaMode,
+    fetchedAtMs,
+    page: safePage,
+    pageSize,
+    totalCount,
+    totalPages,
+    truncated: false,
+    tickets: (ticketsRes.data ?? []).map(mapAdminTicketRow),
+    agencies: (agenciesRes.data ?? []).map((a) => ({
+      id: a.id,
+      name: a.name,
+      code: a.code,
+      isActive: a.is_active,
+    })),
+  };
+}
+
+export async function getAdminSlaData(): Promise<AdminSlaData> {
+  const fetchedAtMs = Date.now();
+  if (!isSupabaseAdminConfigured()) {
+    return {
+      configured: false,
+      loadError: false,
+      slaMode: "CALENDAR",
+      fetchedAtMs,
+      tickets: [],
+      agencies: [],
+    };
+  }
+
+  const admin = createAdminClient();
+  const settings = await getRuntimeSettings(admin);
+
+  const [ticketsRes, agenciesRes] = await Promise.all([
+    fetchAllPages<RawAdminTicketRow>((from, to) =>
+      admin
+        .from("tickets")
+        .select(TICKET_SELECT_FIELDS)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to)
+        .returns<RawAdminTicketRow[]>(),
+    ),
     admin
       .from("agencies")
       .select("id, name, code, is_active")
@@ -735,42 +965,23 @@ export async function getAdminTicketsData(): Promise<AdminTicketsData> {
       loadError: true,
       slaMode: settings.slaMode,
       fetchedAtMs,
-      totalCount: 0,
-      truncated: false,
       tickets: [],
       agencies: [],
     };
   }
-
-  const rows = (ticketsRes.data ?? []).map(mapAdminTicketRow);
-  const totalCount = countRes.count ?? rows.length;
 
   return {
     configured: true,
     loadError: false,
     slaMode: settings.slaMode,
     fetchedAtMs,
-    totalCount,
-    truncated: totalCount > rows.length,
-    tickets: rows,
+    tickets: ticketsRes.data.map(mapAdminTicketRow),
     agencies: (agenciesRes.data ?? []).map((a) => ({
       id: a.id,
       name: a.name,
       code: a.code,
       isActive: a.is_active,
     })),
-  };
-}
-
-export async function getAdminSlaData(): Promise<AdminSlaData> {
-  const data = await getAdminTicketsData();
-  return {
-    configured: data.configured,
-    loadError: data.loadError,
-    slaMode: data.slaMode,
-    fetchedAtMs: data.fetchedAtMs,
-    tickets: data.tickets,
-    agencies: data.agencies,
   };
 }
 
@@ -795,14 +1006,17 @@ export async function getAdminEscalationsData(): Promise<AdminEscalationsData> {
   const nowIso = new Date(fetchedAtMs).toISOString();
 
   const [escalatedRes, pendingRes, agenciesRes] = await Promise.all([
-    admin
-      .from("tickets")
-      .select(TICKET_SELECT_FIELDS)
-      .eq("is_escalated", true)
-      .order("escalated_at", { ascending: false, nullsFirst: false })
-      .order("sla_deadline", { ascending: true })
-      .limit(500)
-      .returns<RawAdminTicketRow[]>(),
+    fetchAllPages<RawAdminTicketRow>((from, to) =>
+      admin
+        .from("tickets")
+        .select(TICKET_SELECT_FIELDS)
+        .eq("is_escalated", true)
+        .order("escalated_at", { ascending: false, nullsFirst: false })
+        .order("sla_deadline", { ascending: true })
+        .order("id", { ascending: false })
+        .range(from, to)
+        .returns<RawAdminTicketRow[]>(),
+    ),
     admin
       .from("tickets")
       .select("id", { count: "exact", head: true })
@@ -880,24 +1094,37 @@ export async function getAdminAgenciesData(): Promise<AdminAgenciesData> {
       .from("profiles")
       .select("id, agency_id, is_active")
       .returns<Array<{ id: string; agency_id: string | null; is_active: boolean }>>(),
-    admin
-      .from("tickets")
-      .select(
-        "id, agency_id, status, created_at, sla_deadline, sla_duration_minutes, completed_at, updated_at",
-      )
-      .limit(2000)
-      .returns<
-        Array<{
-          id: string;
-          agency_id: string;
-          status: TicketStatus;
-          created_at: string;
-          sla_deadline: string;
-          sla_duration_minutes: number;
-          completed_at: string | null;
-          updated_at: string;
-        }>
-      >(),
+    fetchAllPages<{
+      id: string;
+      agency_id: string;
+      status: TicketStatus;
+      created_at: string;
+      sla_deadline: string;
+      sla_duration_minutes: number;
+      completed_at: string | null;
+      updated_at: string;
+    }>((from, to) =>
+      admin
+        .from("tickets")
+        .select(
+          "id, agency_id, status, created_at, sla_deadline, sla_duration_minutes, completed_at, updated_at",
+        )
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to)
+        .returns<
+          Array<{
+            id: string;
+            agency_id: string;
+            status: TicketStatus;
+            created_at: string;
+            sla_deadline: string;
+            sla_duration_minutes: number;
+            completed_at: string | null;
+            updated_at: string;
+          }>
+        >(),
+    ),
   ]);
 
   if (agenciesRes.error || profilesRes.error || ticketsRes.error) {

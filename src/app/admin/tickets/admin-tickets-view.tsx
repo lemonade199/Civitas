@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { staffFetch } from "@/lib/client/fetch-with-timeout";
-import { PRIORITY_LABELS, STATUS_LABELS, getSlaMetrics } from "@/lib/sla";
+import { PRIORITY_LABELS, STATUS_LABELS } from "@/lib/sla";
 import type { AdminTicketRow, AdminTicketsData } from "@/lib/server/admin";
 import { ADMIN_REPORT_CATEGORIES } from "@/lib/validations/admin";
 import {
@@ -35,16 +35,27 @@ import {
 import type { TicketPriority } from "@/types/database";
 import { AlertCircle, Info, Search } from "lucide-react";
 
-const PAGE_SIZE = 10;
+interface AdminTicketsFilters {
+  q: string;
+  agencyId: string;
+  status: string;
+  priority: string;
+  sla: string;
+}
 
-export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
+export function AdminTicketsView({
+  data,
+  initialFilters,
+}: {
+  data: AdminTicketsData;
+  initialFilters: AdminTicketsFilters;
+}) {
   const router = useRouter();
-  const [search, setSearch] = useState("");
-  const [agencyFilter, setAgencyFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [priorityFilter, setPriorityFilter] = useState("ALL");
-  const [slaFilter, setSlaFilter] = useState("ALL");
-  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState(initialFilters.q);
+  const [agencyFilter, setAgencyFilter] = useState(initialFilters.agencyId);
+  const [statusFilter, setStatusFilter] = useState(initialFilters.status);
+  const [priorityFilter, setPriorityFilter] = useState(initialFilters.priority);
+  const [slaFilter, setSlaFilter] = useState(initialFilters.sla);
   const [nowMs, setNowMs] = useState(data.fetchedAtMs);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -84,46 +95,41 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
     [clsAgencyId, data.agencies],
   );
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return data.tickets.filter((t) => {
-      if (
-        q &&
-        !t.trackingCode.toLowerCase().includes(q) &&
-        !t.title.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      if (agencyFilter !== "ALL" && t.agencyId !== agencyFilter) return false;
-      if (statusFilter !== "ALL" && t.status !== statusFilter) return false;
-      if (priorityFilter !== "ALL" && t.priority !== priorityFilter) {
-        return false;
-      }
-      if (
-        slaFilter !== "ALL" &&
-        getSlaMetrics(t, nowMs, data.slaMode).health !== slaFilter
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [
-    data.tickets,
-    data.slaMode,
-    search,
-    agencyFilter,
-    statusFilter,
-    priorityFilter,
-    slaFilter,
-    nowMs,
-  ]);
+  const navigateWithFilters = (
+    next: Partial<AdminTicketsFilters> & { page?: number },
+  ) => {
+    const qVal = next.q !== undefined ? next.q : search;
+    const agencyVal = next.agencyId !== undefined ? next.agencyId : agencyFilter;
+    const statusVal = next.status !== undefined ? next.status : statusFilter;
+    const priorityVal =
+      next.priority !== undefined ? next.priority : priorityFilter;
+    const slaVal = next.sla !== undefined ? next.sla : slaFilter;
+    const pageVal = next.page ?? 1;
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const paginated = filtered.slice(
-    (safePage - 1) * PAGE_SIZE,
-    safePage * PAGE_SIZE,
-  );
+    const params = new URLSearchParams();
+    if (qVal.trim()) params.set("q", qVal.trim());
+    if (agencyVal !== "ALL") params.set("agencyId", agencyVal);
+    if (statusVal !== "ALL") params.set("status", statusVal);
+    if (priorityVal !== "ALL") params.set("priority", priorityVal);
+    if (slaVal !== "ALL") params.set("sla", slaVal);
+    if (pageVal > 1) params.set("page", String(pageVal));
+
+    const qs = params.toString();
+    router.push(qs ? `/admin/tickets?${qs}` : "/admin/tickets");
+  };
+
+  useEffect(() => {
+    if (search.trim() === initialFilters.q.trim()) return;
+    const timer = setTimeout(() => {
+      navigateWithFilters({ q: search, page: 1 });
+    }, 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
+
+  const safePage = data.page;
+  const totalPages = data.totalPages;
+  const paginated = data.tickets;
 
   const openClassificationModal = (ticket: AdminTicketRow) => {
     setActionError(null);
@@ -281,10 +287,7 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
             <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
             <Input
               value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
+              onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari kode atau judul..."
               className="pl-9"
               aria-label="Cari laporan"
@@ -293,8 +296,9 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
           <select
             value={agencyFilter}
             onChange={(e) => {
-              setAgencyFilter(e.target.value);
-              setPage(1);
+              const val = e.target.value;
+              setAgencyFilter(val);
+              navigateWithFilters({ agencyId: val, page: 1 });
             }}
             className="h-10 rounded-md border bg-card px-2.5 text-xs"
             aria-label="Filter instansi"
@@ -309,8 +313,9 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
           <select
             value={statusFilter}
             onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setPage(1);
+              const val = e.target.value;
+              setStatusFilter(val);
+              navigateWithFilters({ status: val, page: 1 });
             }}
             className="h-10 rounded-md border bg-card px-2.5 text-xs"
             aria-label="Filter status"
@@ -327,8 +332,9 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
           <select
             value={priorityFilter}
             onChange={(e) => {
-              setPriorityFilter(e.target.value);
-              setPage(1);
+              const val = e.target.value;
+              setPriorityFilter(val);
+              navigateWithFilters({ priority: val, page: 1 });
             }}
             className="h-10 rounded-md border bg-card px-2.5 text-xs"
             aria-label="Filter prioritas"
@@ -347,8 +353,9 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
           <select
             value={slaFilter}
             onChange={(e) => {
-              setSlaFilter(e.target.value);
-              setPage(1);
+              const val = e.target.value;
+              setSlaFilter(val);
+              navigateWithFilters({ sla: val, page: 1 });
             }}
             className="h-10 rounded-md border bg-card px-2.5 text-xs"
             aria-label="Filter SLA"
@@ -364,7 +371,7 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">
-            Daftar Seluruh Tiket ({filtered.length})
+            Daftar Seluruh Tiket ({data.totalCount})
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -462,7 +469,9 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
                 variant="outline"
                 size="sm"
                 disabled={safePage <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() =>
+                  navigateWithFilters({ page: Math.max(1, safePage - 1) })
+                }
               >
                 Sebelumnya
               </Button>
@@ -470,7 +479,11 @@ export function AdminTicketsView({ data }: { data: AdminTicketsData }) {
                 variant="outline"
                 size="sm"
                 disabled={safePage >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                onClick={() =>
+                  navigateWithFilters({
+                    page: Math.min(totalPages, safePage + 1),
+                  })
+                }
               >
                 Berikutnya
               </Button>
