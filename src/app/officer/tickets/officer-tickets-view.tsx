@@ -28,6 +28,13 @@ import {
 } from "@/components/ui/table";
 import { AlertCircle, Info, Search } from "lucide-react";
 
+const WIB_DATE_FORMATTER = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
 interface OfficerTicketsFilters {
   q: string;
   category: string;
@@ -322,7 +329,7 @@ export function OfficerTicketsView({
                       <SlaBadge ticket={t} nowMs={nowMs} slaMode={data.slaMode} />
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
-                      {new Date(t.createdAt).toLocaleDateString("id-ID")}
+                      {WIB_DATE_FORMATTER.format(new Date(t.createdAt))}
                     </TableCell>
                   </TableRow>
                 ))
