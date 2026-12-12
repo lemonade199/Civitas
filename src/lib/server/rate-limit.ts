@@ -46,6 +46,25 @@ export function checkRateLimit(
   };
 }
 
+export function checkUntrustedProductionProxy(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return (
+    env.NODE_ENV === "production" &&
+    env.VERCEL !== "1" &&
+    env.TRUST_PROXY !== "true" &&
+    env.TRUST_CLOUDFLARE_PROXY !== "true"
+  );
+}
+
+let warnedUntrustedProdProxy = false;
+if (!warnedUntrustedProdProxy && checkUntrustedProductionProxy()) {
+  warnedUntrustedProdProxy = true;
+  console.warn(
+    '[rate-limit] Running in production outside Vercel with TRUST_PROXY!="true" and TRUST_CLOUDFLARE_PROXY!="true". Client IPs will fall back to "unknown-ip" and share one global rate-limit/support bucket.',
+  );
+}
+
 export function getTrustedClientIpFromHeaders(
   headers: Headers,
   env: NodeJS.ProcessEnv = process.env,

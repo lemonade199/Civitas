@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { deflateSync } from "node:zlib";
 import {
+  checkUntrustedProductionProxy,
   getTrustedClientIpFromHeaders,
   getSupportFingerprint,
 } from "../src/lib/server/rate-limit.ts";
@@ -791,5 +792,29 @@ for (const expectedSnippet of [
 }
 assert.ok(agencyPatchSrc.includes("admin_update_agency_atomic"));
 assert.ok(agencyPatchSrc.includes("LAST_ACTIVE_AGENCY"));
+
+assert.equal(
+  checkUntrustedProductionProxy({ NODE_ENV: "production" }),
+  true,
+);
+assert.equal(
+  checkUntrustedProductionProxy({ NODE_ENV: "production", VERCEL: "1" }),
+  false,
+);
+assert.equal(
+  checkUntrustedProductionProxy({ NODE_ENV: "production", TRUST_PROXY: "true" }),
+  false,
+);
+assert.equal(
+  checkUntrustedProductionProxy({
+    NODE_ENV: "production",
+    TRUST_CLOUDFLARE_PROXY: "true",
+  }),
+  false,
+);
+assert.equal(
+  checkUntrustedProductionProxy({ NODE_ENV: "development" }),
+  false,
+);
 
 console.log("Security hardening checks passed.");
