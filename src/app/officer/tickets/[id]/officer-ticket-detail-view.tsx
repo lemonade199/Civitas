@@ -586,7 +586,9 @@ export function OfficerTicketDetailView({
             <CardHeader>
               <CardTitle className="text-base">Panel Aksi Petugas</CardTitle>
               <CardDescription>
-                Utilisasi SLA saat ini: {sla.utilizationPct}%
+                {ticket.status === "REJECTED"
+                  ? "Laporan ditolak (SLA tidak berlaku)"
+                  : `Utilisasi SLA saat ini: ${sla.utilizationPct}%`}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">

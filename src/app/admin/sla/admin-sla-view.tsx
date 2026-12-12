@@ -86,6 +86,7 @@ export function AdminSlaView({ data }: { data: AdminSlaData }) {
       OVERDUE: 0,
       COMPLETED_ONTIME: 0,
       COMPLETED_LATE: 0,
+      REJECTED: 0,
     };
     data.tickets.forEach((t) => {
       map[getSlaMetrics(t, nowMs, data.slaMode).health] += 1;

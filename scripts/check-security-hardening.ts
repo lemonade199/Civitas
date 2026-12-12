@@ -20,6 +20,11 @@ import {
   buildSessionExpiredLoginUrl,
   fetchWithTimeout,
 } from "../src/lib/client/fetch-with-timeout.ts";
+import {
+  getSlaBadgeVariant,
+  getSlaHealthLabel,
+  getSlaMetrics,
+} from "../src/lib/sla.ts";
 
 // 1. DB-SEC-02: x-real-ip & x-forwarded-for proxy trust hardening
 const spoofHeaders = new Headers({
@@ -816,5 +821,20 @@ assert.equal(
   checkUntrustedProductionProxy({ NODE_ENV: "development" }),
   false,
 );
+
+const rejectedSla = getSlaMetrics(
+  {
+    status: "REJECTED",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T02:00:00.000Z",
+    slaDeadline: "2026-12-01T04:00:00.000Z",
+    slaDurationMinutes: 240,
+    completedAt: "2026-12-01T02:00:00.000Z",
+  },
+  Date.parse("2026-12-01T03:00:00.000Z"),
+);
+assert.equal(rejectedSla.health, "REJECTED");
+assert.equal(getSlaHealthLabel("REJECTED"), "Laporan Ditolak");
+assert.equal(getSlaBadgeVariant("REJECTED"), "secondary");
 
 console.log("Security hardening checks passed.");

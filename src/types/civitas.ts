@@ -14,7 +14,8 @@ export type SlaHealth =
   | "WARNING"
   | "OVERDUE"
   | "COMPLETED_ONTIME"
-  | "COMPLETED_LATE";
+  | "COMPLETED_LATE"
+  | "REJECTED";
 
 export interface Agency {
   id: string;

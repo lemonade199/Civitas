@@ -133,7 +133,12 @@ export function getSlaMetrics(
         : Math.max(endMs - createdMs, 0);
     const utilizationPct = Math.round((elapsedMs / totalMs) * 100);
     const isLate = ticket.status === "COMPLETED" && endMs > deadlineMs;
-    const health: SlaHealth = isLate ? "COMPLETED_LATE" : "COMPLETED_ONTIME";
+    const health: SlaHealth =
+      ticket.status === "REJECTED"
+        ? "REJECTED"
+        : isLate
+          ? "COMPLETED_LATE"
+          : "COMPLETED_ONTIME";
     return {
       health,
       utilizationPct,
@@ -229,5 +234,7 @@ export function getSlaHealthLabel(health: SlaHealth): string {
       return "Selesai Tepat Waktu";
     case "COMPLETED_LATE":
       return "Selesai Terlambat";
+    case "REJECTED":
+      return "Laporan Ditolak";
   }
 }

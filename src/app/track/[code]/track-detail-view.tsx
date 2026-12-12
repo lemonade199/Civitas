@@ -238,9 +238,11 @@ export function TrackDetailView({
                   ? "Laporan Ditolak"
                   : `Progress Penanganan (${stepProgress}%)`}
               </span>
-              <span className="font-mono text-muted-foreground">
-                Utilisasi SLA: {sla.utilizationPct}%
-              </span>
+              {!isRejected && (
+                <span className="font-mono text-muted-foreground">
+                  Utilisasi SLA: {sla.utilizationPct}%
+                </span>
+              )}
             </div>
             <div
               role="progressbar"
