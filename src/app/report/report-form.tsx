@@ -469,7 +469,7 @@ export function ReportForm({
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
       <div className="mb-6">
-        <Badge variant="outline">FR-01 & FR-02 • Pelaporan Publik</Badge>
+        <Badge variant="outline">Pelaporan Publik</Badge>
         <h1 className="mt-2 text-2xl font-bold text-primary sm:text-3xl">
           Buat Laporan Permasalahan Publik
         </h1>
@@ -711,7 +711,7 @@ export function ReportForm({
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center gap-2 text-sm text-sla-warning">
                   <Info className="h-4 w-4" />
-                  Laporan Serupa Terdeteksi (FR-09)
+                  Laporan Serupa Terdeteksi
                 </CardTitle>
                 <CardDescription>
                   Jika masalah sama dengan laporan aktif di bawah, Anda dapat

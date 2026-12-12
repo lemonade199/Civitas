@@ -84,13 +84,21 @@ export function TrendBarChart({ data }: { data: TrendPoint[] }) {
               <div className="flex w-full items-end justify-center gap-1 h-28">
                 <div
                   title={`${d.label}: ${d.incoming} masuk`}
-                  className="w-3 sm:w-4 rounded-t bg-primary/85 transition-all hover:bg-primary"
-                  style={{ height: `${Math.max(hIn, 6)}%` }}
+                  className={`w-3 sm:w-4 rounded-t transition-all ${
+                    d.incoming === 0
+                      ? "bg-transparent"
+                      : "bg-primary/85 hover:bg-primary"
+                  }`}
+                  style={{ height: d.incoming === 0 ? "0%" : `${Math.max(hIn, 6)}%` }}
                 />
                 <div
                   title={`${d.label}: ${d.resolved} selesai`}
-                  className="w-3 sm:w-4 rounded-t bg-info/90 transition-all hover:bg-info"
-                  style={{ height: `${Math.max(hRes, 6)}%` }}
+                  className={`w-3 sm:w-4 rounded-t transition-all ${
+                    d.resolved === 0
+                      ? "bg-transparent"
+                      : "bg-info/90 hover:bg-info"
+                  }`}
+                  style={{ height: d.resolved === 0 ? "0%" : `${Math.max(hRes, 6)}%` }}
                 />
               </div>
               <span className="text-[11px] font-medium text-muted-foreground">

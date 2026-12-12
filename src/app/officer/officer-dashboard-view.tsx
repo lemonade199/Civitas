@@ -80,7 +80,7 @@ export function OfficerDashboardView({ data }: { data: OfficerDashboardData }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Badge variant="outline">FR-05 • Portal Petugas Instansi</Badge>
+          <Badge variant="outline">Portal Petugas Instansi</Badge>
           <h1 className="mt-1 text-2xl font-bold text-primary">
             Dashboard Petugas — {data.agencyName}
           </h1>

@@ -501,12 +501,6 @@ export function AdminUsersView({ data }: { data: AdminUsersData }) {
                     onChange={(e) => setAgencyId(e.target.value)}
                     className="h-10 w-full rounded-md border bg-card px-2.5 text-sm"
                   >
-                    {inactiveSelectedAgency && (
-                      <option value={inactiveSelectedAgency.id}>
-                        {inactiveSelectedAgency.name} (
-                        {inactiveSelectedAgency.code}) (Nonaktif)
-                      </option>
-                    )}
                     {activeAgencies.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.name} ({a.code})

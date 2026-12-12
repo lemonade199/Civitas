@@ -84,7 +84,7 @@ export function TrackSearch({
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 space-y-6">
       <div>
-        <Badge variant="outline">FR-03 • Pelacakan Publik</Badge>
+        <Badge variant="outline">Pelacakan Publik</Badge>
         <h1 className="mt-2 text-2xl font-bold text-primary sm:text-3xl">
           Lacak Status Laporan
         </h1>
