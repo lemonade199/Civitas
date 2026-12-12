@@ -59,7 +59,10 @@ async function main() {
     [nextBin, "start", "-H", "127.0.0.1", "-p", String(port)],
     {
       cwd: process.cwd(),
-      env: process.env,
+      env: {
+        ...process.env,
+        NEXT_PUBLIC_APP_URL: baseUrl,
+      },
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
@@ -258,11 +261,19 @@ async function main() {
       `Expected 200 or 503 on /api/transparency, got ${transparencyRes.status}`,
     );
     const transparencyJson = (await transparencyRes.json()) as {
-      configured?: unknown;
+      slaMode?: unknown;
+      totalCount?: unknown;
+      analytics?: unknown;
       error?: unknown;
     };
     if (transparencyRes.status === 200) {
-      assert.equal(typeof transparencyJson.configured, "boolean");
+      assert.equal(typeof transparencyJson.slaMode, "string");
+      assert.equal(typeof transparencyJson.totalCount, "number");
+      assert.ok(
+        typeof transparencyJson.analytics === "object" &&
+          transparencyJson.analytics !== null,
+        "Expected analytics object on /api/transparency 200 response",
+      );
     } else {
       assert.equal(typeof transparencyJson.error, "string");
     }
