@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { sanitizeRedirectPath } from "@/lib/auth/rbac";
+import { buildLoginEmailRateLimitKey } from "@/lib/server/rate-limit";
 import {
   checkDistributedRateLimitByKey,
   checkDistributedRateLimitFromHeaders,
@@ -37,7 +38,10 @@ export async function loginAction(
   const hdrs = await headers();
   const [ipRate, emailRate] = await Promise.all([
     checkDistributedRateLimitFromHeaders("login-ip", hdrs, 10),
-    checkDistributedRateLimitByKey(`login-email:${email.toLowerCase()}`, 5),
+    checkDistributedRateLimitByKey(
+      buildLoginEmailRateLimitKey(email, hdrs),
+      5,
+    ),
   ]);
   if (!ipRate.allowed || !emailRate.allowed) {
     return {

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { deflateSync } from "node:zlib";
 import {
+  buildLoginEmailRateLimitKey,
   buildScopedIdempotencyKey,
   checkUntrustedProductionProxy,
   getTrustedClientIpFromHeaders,
@@ -860,5 +861,26 @@ assert.match(scopedA, /^[0-9a-f]{64}$/);
 assert.equal(scopedA, scopedA2);
 assert.notEqual(scopedA, scopedB);
 assert.notEqual(scopedA, scopedC);
+
+const loginKey1 = buildLoginEmailRateLimitKey(" Admin@Civitas.id ", idempIp1, {
+  NODE_ENV: "production",
+  VERCEL: "1",
+});
+const loginKey2 = buildLoginEmailRateLimitKey("admin@civitas.id", idempIp1, {
+  NODE_ENV: "production",
+  VERCEL: "1",
+});
+const loginKeyOtherIp = buildLoginEmailRateLimitKey(
+  "admin@civitas.id",
+  idempIp2,
+  {
+    NODE_ENV: "production",
+    VERCEL: "1",
+  },
+);
+assert.match(loginKey1, /^login-email:[0-9a-f]{64}:[0-9a-f]{64}$/);
+assert.equal(loginKey1.includes("admin@civitas.id"), false);
+assert.equal(loginKey1, loginKey2);
+assert.notEqual(loginKey1, loginKeyOtherIp);
 
 console.log("Security hardening checks passed.");

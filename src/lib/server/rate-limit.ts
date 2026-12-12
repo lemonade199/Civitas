@@ -128,6 +128,20 @@ export function buildScopedIdempotencyKey(
   return createHash("sha256").update(`${ipHash}:${rawKey}`).digest("hex");
 }
 
+export function buildLoginEmailRateLimitKey(
+  email: string,
+  headers: Headers,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const ipHash = createHash("sha256")
+    .update(getTrustedClientIpFromHeaders(headers, env))
+    .digest("hex");
+  const emailHash = createHash("sha256")
+    .update(email.trim().toLowerCase())
+    .digest("hex");
+  return `login-email:${ipHash}:${emailHash}`;
+}
+
 export function getRateLimitKey(scope: string, request: Request): string {
   return getRateLimitKeyFromHeaders(scope, request.headers);
 }
