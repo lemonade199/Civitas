@@ -174,6 +174,13 @@ export async function PATCH(
     );
   }
 
+  if (resultStatus === "INACTIVE_AGENCY") {
+    return NextResponse.json(
+      { error: "Instansi tujuan tidak aktif atau tidak ditemukan." },
+      { status: 409, headers: noStore },
+    );
+  }
+
   const rollbackProfile = async (): Promise<boolean> => {
     const { error: rollbackErr } = await admin.rpc(
       "admin_update_profile_atomic",

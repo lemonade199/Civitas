@@ -3,12 +3,14 @@ import { inflateRawSync, inflateSync } from "node:zlib";
 const DANGEROUS_PDF_TOKEN_REGEX =
   /\/(JavaScript|JS|OpenAction|Launch|AA|SubmitForm|ImportData|GoToR|RichMedia|EmbeddedFile|XFA|AcroForm|ObjStm|ASCIIHexDecode|ASCII85Decode|LZWDecode|RunLengthDecode|Crypt)\b/i;
 const DANGEROUS_PDF_HEX_NAME_REGEX = /\/[A-Za-z0-9]*#[0-9a-f]{2}/i;
+const DANGEROUS_PDF_MULTI_FILTER_REGEX = /\/Filter\s*\[/i;
 const MAX_DECOMPRESSED_STREAM_BYTES = 2 * 1024 * 1024;
 
 function hasDangerousPdfTokens(text: string): boolean {
   return (
     DANGEROUS_PDF_TOKEN_REGEX.test(text) ||
-    DANGEROUS_PDF_HEX_NAME_REGEX.test(text)
+    DANGEROUS_PDF_HEX_NAME_REGEX.test(text) ||
+    DANGEROUS_PDF_MULTI_FILTER_REGEX.test(text)
   );
 }
 

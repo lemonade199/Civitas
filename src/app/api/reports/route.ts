@@ -18,6 +18,7 @@ import {
   generateTrackingCode,
 } from "@/lib/server/triage";
 import {
+  MAX_EVIDENCE_FILE_SIZE_BYTES,
   MAX_EVIDENCE_FILES,
   MAX_EVIDENCE_TOTAL_BYTES,
   buildSafeStoredFileName,
@@ -187,13 +188,25 @@ export async function POST(request: Request) {
   }> = [];
 
   for (const file of rawFiles) {
-    const fileErr = validateEvidenceFile({
-      name: file.name,
-      type: file.type,
-      size: file.size,
-    });
-    if (fileErr) {
-      return NextResponse.json({ error: fileErr }, { status: 400 });
+    if (file.type) {
+      const fileErr = validateEvidenceFile({
+        name: file.name,
+        type: file.type,
+        size: file.size,
+      });
+      if (fileErr) {
+        return NextResponse.json({ error: fileErr }, { status: 400 });
+      }
+    } else if (file.size <= 0) {
+      return NextResponse.json(
+        { error: `File "${file.name}" kosong.` },
+        { status: 400 },
+      );
+    } else if (file.size > MAX_EVIDENCE_FILE_SIZE_BYTES) {
+      return NextResponse.json(
+        { error: `Ukuran file "${file.name}" melebihi batas 4 MB.` },
+        { status: 400 },
+      );
     }
 
     totalBytes += file.size;

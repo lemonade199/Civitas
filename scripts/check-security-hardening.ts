@@ -894,4 +894,28 @@ assert.ok(revokeSignalSql.includes("RETURN -1;"));
 assert.ok(revokeSignalSql.includes("insufficient_privilege"));
 assert.ok(userPatchSrc.includes("revokedCount === -1"));
 
+assert.equal(
+  isPdfSafeFromCompressedStreams(
+    Buffer.from("%PDF-1.4\n1 0 obj << /Filter [/FlateDecode /FlateDecode] >> endobj"),
+  ),
+  false,
+);
+const nextConfigSrc = fs.readFileSync(
+  path.join(process.cwd(), "next.config.ts"),
+  "utf8",
+);
+assert.ok(nextConfigSrc.includes("/api/admin/:path*"));
+assert.ok(nextConfigSrc.includes("/api/cron/:path*"));
+
+const evidenceCapSql = fs.readFileSync(
+  path.join(
+    process.cwd(),
+    "supabase/migrations/202612120017_evidence_size_cap_and_profile_agency_check.sql",
+  ),
+  "utf8",
+);
+assert.ok(evidenceCapSql.includes("ticket_evidence_file_size_cap_check"));
+assert.ok(evidenceCapSql.includes("4194304"));
+assert.ok(evidenceCapSql.includes("INACTIVE_AGENCY"));
+
 console.log("Security hardening checks passed.");
