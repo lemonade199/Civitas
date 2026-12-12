@@ -217,6 +217,14 @@ export async function POST(request: Request) {
     }
 
     const sanitizedBuffer = stripImageMetadata(rawBuffer, detected.mime);
+    if (!sanitizedBuffer) {
+      return NextResponse.json(
+        {
+          error: `File gambar "${file.name}" rusak atau tidak valid dan tidak dapat diproses.`,
+        },
+        { status: 400 },
+      );
+    }
     preparedFiles.push({
       buffer: sanitizedBuffer,
       safeName: buildSafeStoredFileName(file.name, detected.ext),

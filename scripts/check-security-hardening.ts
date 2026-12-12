@@ -97,6 +97,7 @@ const fakeJpegWithExif = Buffer.concat([
   Buffer.from([0xff, 0xda, 0x00, 0x04, 0x11, 0x22, 0xff, 0xd9]), // SOS + EOI
 ]);
 const cleanedJpeg = stripImageMetadata(fakeJpegWithExif, "image/jpeg");
+assert.ok(cleanedJpeg, "Expected valid JPEG to be sanitized");
 assert.equal(cleanedJpeg[0], 0xff);
 assert.equal(cleanedJpeg[1], 0xd8);
 assert.equal(cleanedJpeg.includes(Buffer.from("Exif")), false);
@@ -120,6 +121,7 @@ const fakePng = Buffer.concat([
   pngChunk("IEND", Buffer.alloc(0)),
 ]);
 const cleanedPng = stripImageMetadata(fakePng, "image/png");
+assert.ok(cleanedPng, "Expected valid PNG to be sanitized");
 assert.equal(cleanedPng.includes(Buffer.from("secret-gps-exif")), false);
 assert.equal(cleanedPng.includes(Buffer.from("Author")), false);
 assert.equal(cleanedPng.includes(Buffer.from("IHDR")), true);
@@ -146,9 +148,41 @@ webpHeader.writeUInt32LE(4 + webpBody.length, 4);
 webpHeader.write("WEBP", 8, "ascii");
 const fakeWebp = Buffer.concat([webpHeader, webpBody]);
 const cleanedWebp = stripImageMetadata(fakeWebp, "image/webp");
+assert.ok(cleanedWebp, "Expected valid WebP to be sanitized");
 assert.equal(cleanedWebp.includes(Buffer.from("GPSDAT")), false);
 assert.equal(cleanedWebp.includes(Buffer.from("VP8 ")), true);
 assert.equal(cleanedWebp[20] & 0x0c, 0);
+
+// Fail-closed on malformed/truncated chunks (WebP, JPEG, PNG)
+const malformedWebp = Buffer.concat([
+  webpHeader,
+  Buffer.from("EXIF", "ascii"),
+  Buffer.from([6, 0, 0, 0]),
+  Buffer.from("GPSDAT"),
+  Buffer.from("VP8 ", "ascii"),
+  Buffer.from([0x0f, 0x27, 0x00, 0x00]), // chunkSize = 9999 (truncated)
+  Buffer.from([1, 2]),
+]);
+assert.equal(stripImageMetadata(malformedWebp, "image/webp"), null);
+
+const malformedJpeg = Buffer.concat([
+  Buffer.from([0xff, 0xd8]),
+  Buffer.from([0xff, 0xe1, 0x00, 0x08]),
+  Buffer.from("Exif\0\0", "latin1"),
+  Buffer.from([0xff, 0xe0, 0x05, 0x00]), // truncated APP0 length
+  Buffer.from([1, 2]),
+]);
+assert.equal(stripImageMetadata(malformedJpeg, "image/jpeg"), null);
+
+const malformedPng = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  pngChunk("IHDR", Buffer.alloc(13)),
+  pngChunk("eXIf", Buffer.from("secret-gps-exif")),
+  Buffer.from([0x00, 0x00, 0x10, 0x00]), // truncated IDAT length = 4096
+  Buffer.from("IDAT"),
+  Buffer.from([1, 2, 3, 4]),
+]);
+assert.equal(stripImageMetadata(malformedPng, "image/png"), null);
 
 // Chunked stream byte limit without Content-Length
 const oversizedStream = new ReadableStream<Uint8Array>({
@@ -389,6 +423,7 @@ const progressiveJpeg = Buffer.concat([
   Buffer.from("TRAILING_PAYLOAD_AFTER_EOI", "latin1"),
 ]);
 const cleanedProgJpeg = stripImageMetadata(progressiveJpeg, "image/jpeg");
+assert.ok(cleanedProgJpeg, "Expected valid progressive JPEG to be sanitized");
 assert.equal(cleanedProgJpeg.includes(Buffer.from("Exif")), false);
 assert.equal(
   cleanedProgJpeg.includes(Buffer.from("TRAILING_PAYLOAD_AFTER_EOI")),

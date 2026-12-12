@@ -131,6 +131,14 @@ export async function POST(
   }
 
   const buffer = stripImageMetadata(rawBuffer, detected.mime);
+  if (!buffer) {
+    return NextResponse.json(
+      {
+        error: `File gambar "${file.name}" rusak atau tidak valid dan tidak dapat diproses.`,
+      },
+      { status: 400 },
+    );
+  }
 
   const isPublicRaw = formData.get("isPublic");
   const isPublic = isPublicRaw === "true";

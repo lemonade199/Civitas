@@ -98,44 +98,47 @@ export function isPdfSafeFromCompressedStreams(bytes: Uint8Array): boolean {
   return true;
 }
 
-function stripJpegMetadata(bytes: Uint8Array): Buffer {
+function stripJpegMetadata(bytes: Uint8Array): Buffer | null {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
-    return Buffer.from(bytes);
+    return null;
   }
 
   const parts: Uint8Array[] = [bytes.subarray(0, 2)];
   let offset = 2;
+  let sawEoi = false;
 
   while (offset + 1 < bytes.length) {
     if (bytes[offset] !== 0xff) {
-      parts.push(bytes.subarray(offset));
-      break;
+      return null;
     }
 
     while (offset + 1 < bytes.length && bytes[offset + 1] === 0xff) {
       offset += 1;
     }
-    if (offset + 1 >= bytes.length) break;
+    if (offset + 1 >= bytes.length) {
+      return null;
+    }
 
     const marker = bytes[offset + 1];
     // Standalone markers (TEM, RST0-RST7, SOI, EOI)
     if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd9)) {
       parts.push(bytes.subarray(offset, offset + 2));
       offset += 2;
-      if (marker === 0xd9) break;
+      if (marker === 0xd9) {
+        sawEoi = true;
+        break;
+      }
       continue;
     }
 
     // Start of Scan: copy SOS header + entropy-coded scan data, then continue for progressive scans / EOI
     if (marker === 0xda) {
       if (offset + 3 >= bytes.length) {
-        parts.push(bytes.subarray(offset));
-        break;
+        return null;
       }
       const sosLength = (bytes[offset + 2] << 8) | bytes[offset + 3];
       if (sosLength < 2 || offset + 2 + sosLength > bytes.length) {
-        parts.push(bytes.subarray(offset));
-        break;
+        return null;
       }
       const scanStart = offset + 2 + sosLength;
       let scanPos = scanStart;
@@ -145,8 +148,7 @@ function stripJpegMetadata(bytes: Uint8Array): Buffer {
           continue;
         }
         if (scanPos + 1 >= bytes.length) {
-          scanPos = bytes.length;
-          break;
+          return null;
         }
         const nextByte = bytes[scanPos + 1];
         // Byte-stuffing (0xFF 0x00), fill bytes (0xFF 0xFF), or restart markers (RST0-RST7) stay inside scan
@@ -166,14 +168,12 @@ function stripJpegMetadata(bytes: Uint8Array): Buffer {
     }
 
     if (offset + 3 >= bytes.length) {
-      parts.push(bytes.subarray(offset));
-      break;
+      return null;
     }
 
     const segLength = (bytes[offset + 2] << 8) | bytes[offset + 3];
     if (segLength < 2 || offset + 2 + segLength > bytes.length) {
-      parts.push(bytes.subarray(offset));
-      break;
+      return null;
     }
 
     const totalLen = 2 + segLength;
@@ -185,15 +185,17 @@ function stripJpegMetadata(bytes: Uint8Array): Buffer {
     offset += totalLen;
   }
 
+  if (!sawEoi) return null;
   return Buffer.concat(parts);
 }
 
 const STRIPPED_PNG_CHUNKS = new Set(["eXIf", "tEXt", "iTXt", "zTXt", "tIME"]);
 
-function stripPngMetadata(bytes: Uint8Array): Buffer {
-  if (bytes.length < 8) return Buffer.from(bytes);
+function stripPngMetadata(bytes: Uint8Array): Buffer | null {
+  if (bytes.length < 8) return null;
   const parts: Uint8Array[] = [bytes.subarray(0, 8)];
   let offset = 8;
+  let sawIend = false;
 
   while (offset + 12 <= bytes.length) {
     const length =
@@ -204,8 +206,7 @@ function stripPngMetadata(bytes: Uint8Array): Buffer {
       0;
     const totalLen = 12 + length;
     if (offset + totalLen > bytes.length) {
-      parts.push(bytes.subarray(offset));
-      break;
+      return null;
     }
 
     const chunkType = Buffer.from(
@@ -215,14 +216,18 @@ function stripPngMetadata(bytes: Uint8Array): Buffer {
       parts.push(bytes.subarray(offset, offset + totalLen));
     }
     offset += totalLen;
-    if (chunkType === "IEND") break;
+    if (chunkType === "IEND") {
+      sawIend = true;
+      break;
+    }
   }
 
+  if (!sawIend) return null;
   return Buffer.concat(parts);
 }
 
-function stripWebpMetadata(bytes: Uint8Array): Buffer {
-  if (bytes.length < 12) return Buffer.from(bytes);
+function stripWebpMetadata(bytes: Uint8Array): Buffer | null {
+  if (bytes.length < 12) return null;
   const chunks: Buffer[] = [];
   let offset = 12;
 
@@ -240,7 +245,7 @@ function stripWebpMetadata(bytes: Uint8Array): Buffer {
     const totalLen = 8 + paddedSize;
 
     if (offset + 8 + chunkSize > bytes.length) {
-      return Buffer.from(bytes);
+      return null;
     }
 
     const chunkEnd = Math.min(offset + totalLen, bytes.length);
@@ -256,6 +261,10 @@ function stripWebpMetadata(bytes: Uint8Array): Buffer {
     offset += totalLen;
   }
 
+  if (offset < bytes.length || chunks.length === 0) {
+    return null;
+  }
+
   const body = Buffer.concat(chunks);
   const header = Buffer.alloc(12);
   header.write("RIFF", 0, "ascii");
@@ -267,7 +276,7 @@ function stripWebpMetadata(bytes: Uint8Array): Buffer {
 export function stripImageMetadata(
   bytes: Uint8Array,
   mime: "image/jpeg" | "image/png" | "image/webp" | "application/pdf",
-): Buffer {
+): Buffer | null {
   switch (mime) {
     case "image/jpeg":
       return stripJpegMetadata(bytes);
