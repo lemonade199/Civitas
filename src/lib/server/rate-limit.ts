@@ -117,6 +117,17 @@ export function getRateLimitKeyFromHeaders(
   return `${scope}:${ipHash}`;
 }
 
+export function buildScopedIdempotencyKey(
+  rawKey: string,
+  headers: Headers,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const ipHash = createHash("sha256")
+    .update(getTrustedClientIpFromHeaders(headers, env))
+    .digest("hex");
+  return createHash("sha256").update(`${ipHash}:${rawKey}`).digest("hex");
+}
+
 export function getRateLimitKey(scope: string, request: Request): string {
   return getRateLimitKeyFromHeaders(scope, request.headers);
 }

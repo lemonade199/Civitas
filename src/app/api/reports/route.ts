@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { GENESIS_HASH, computeAuditHash } from "@/lib/server/audit";
 import { isSameOriginRequest } from "@/lib/server/origin";
+import { buildScopedIdempotencyKey } from "@/lib/server/rate-limit";
 import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
 import {
   isPdfSafeFromCompressedStreams,
@@ -119,7 +120,9 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  const idempotencyKey = idempotencyHeader.key;
+  const idempotencyKey = idempotencyHeader.key
+    ? buildScopedIdempotencyKey(idempotencyHeader.key, request.headers)
+    : null;
 
   const bodyResult = await readFormDataWithByteLimit(request, 5 * 1024 * 1024);
   if (!bodyResult.ok) {

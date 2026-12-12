@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { deflateSync } from "node:zlib";
 import {
+  buildScopedIdempotencyKey,
   checkUntrustedProductionProxy,
   getTrustedClientIpFromHeaders,
   getSupportFingerprint,
@@ -836,5 +837,28 @@ const rejectedSla = getSlaMetrics(
 assert.equal(rejectedSla.health, "REJECTED");
 assert.equal(getSlaHealthLabel("REJECTED"), "Laporan Ditolak");
 assert.equal(getSlaBadgeVariant("REJECTED"), "secondary");
+
+const idempIp1 = new Headers({ "x-vercel-forwarded-for": "203.0.113.10" });
+const idempIp2 = new Headers({ "x-vercel-forwarded-for": "203.0.113.11" });
+const scopedA = buildScopedIdempotencyKey("predictable-key-1234", idempIp1, {
+  NODE_ENV: "production",
+  VERCEL: "1",
+});
+const scopedA2 = buildScopedIdempotencyKey("predictable-key-1234", idempIp1, {
+  NODE_ENV: "production",
+  VERCEL: "1",
+});
+const scopedB = buildScopedIdempotencyKey("predictable-key-1234", idempIp2, {
+  NODE_ENV: "production",
+  VERCEL: "1",
+});
+const scopedC = buildScopedIdempotencyKey("other-key-56789012", idempIp1, {
+  NODE_ENV: "production",
+  VERCEL: "1",
+});
+assert.match(scopedA, /^[0-9a-f]{64}$/);
+assert.equal(scopedA, scopedA2);
+assert.notEqual(scopedA, scopedB);
+assert.notEqual(scopedA, scopedC);
 
 console.log("Security hardening checks passed.");
