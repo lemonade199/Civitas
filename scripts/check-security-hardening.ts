@@ -404,8 +404,8 @@ const agencyPatchSrc = fs.readFileSync(
   path.join(process.cwd(), "src/app/api/admin/agencies/[id]/route.ts"),
   "utf8",
 );
-assert.ok(agencyPatchSrc.includes('.eq("role", "OFFICER")'));
-assert.ok(agencyPatchSrc.includes('.neq("id", id)'));
+assert.ok(agencyPatchSrc.includes("ACTIVE_OFFICERS"));
+assert.ok(agencyPatchSrc.includes("LAST_ACTIVE_AGENCY"));
 assert.ok(userPatchSrc.includes("nextIsActive || agencyChanged"));
 
 // HIGH-05: Officer portal & Public tracking propagate runtime slaMode to getSlaMetrics / SlaBadge
@@ -729,5 +729,32 @@ for (const expectedSnippet of [
     `Expected ${expectedSnippet} in 202612120014_revoke_direct_authenticated_writes.sql`,
   );
 }
+
+// DB-SEC-06: Atomic agency update & deactivation RPC with FOR UPDATE locking
+const atomicAgencySql = fs.readFileSync(
+  path.join(
+    process.cwd(),
+    "supabase/migrations/202612120015_admin_update_agency_atomic.sql",
+  ),
+  "utf8",
+);
+for (const expectedSnippet of [
+  "admin_update_agency_atomic",
+  "FOR UPDATE",
+  "OPEN_TICKETS",
+  "ACTIVE_OFFICERS",
+  "LAST_ACTIVE_AGENCY",
+  "SET search_path = public",
+  "REVOKE ALL",
+  "GRANT EXECUTE",
+  "TO service_role",
+]) {
+  assert.ok(
+    atomicAgencySql.includes(expectedSnippet),
+    `Expected ${expectedSnippet} in 202612120015_admin_update_agency_atomic.sql`,
+  );
+}
+assert.ok(agencyPatchSrc.includes("admin_update_agency_atomic"));
+assert.ok(agencyPatchSrc.includes("LAST_ACTIVE_AGENCY"));
 
 console.log("Security hardening checks passed.");

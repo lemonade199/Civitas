@@ -52,109 +52,80 @@ export async function PATCH(
   }
 
   const admin = createAdminClient();
-  const { data: existing, error: fetchErr } = await admin
-    .from("agencies")
-    .select("id")
-    .eq("id", id)
-    .maybeSingle();
+  const { data: rpcRows, error: rpcErr } = await admin.rpc(
+    "admin_update_agency_atomic",
+    {
+      p_agency_id: id,
+      p_name: parsed.data.name ?? null,
+      p_set_description: parsed.data.description !== undefined,
+      p_description:
+        parsed.data.description !== undefined
+          ? parsed.data.description || null
+          : null,
+      p_is_active: parsed.data.isActive ?? null,
+    },
+  );
 
-  if (fetchErr) {
+  if (rpcErr) {
     return NextResponse.json(
-      { error: "Gagal memeriksa data instansi." },
+      { error: "Gagal memperbarui instansi." },
       { status: 500, headers: noStore },
     );
   }
-  if (!existing) {
+
+  interface AgencyRpcRow {
+    result_status?: string;
+    conflict_count?: number;
+    agency_id?: string;
+    name?: string;
+    code?: string;
+    description?: string | null;
+    is_active?: boolean;
+  }
+
+  const firstRow = (Array.isArray(rpcRows) ? rpcRows[0] : rpcRows) as
+    | AgencyRpcRow
+    | undefined;
+  const resultStatus = firstRow?.result_status;
+
+  if (resultStatus === "NOT_FOUND") {
     return NextResponse.json(
       { error: "Instansi tidak ditemukan." },
       { status: 404, headers: noStore },
     );
   }
 
-  if (parsed.data.isActive === false) {
-    const [openTicketsRes, activeOfficersRes, otherActiveAgenciesRes] =
-      await Promise.all([
-        admin
-          .from("tickets")
-          .select("id", { count: "exact", head: true })
-          .eq("agency_id", id)
-          .in("status", ["NEW", "ACCEPTED", "IN_PROGRESS"]),
-        admin
-          .from("profiles")
-          .select("id", { count: "exact", head: true })
-          .eq("agency_id", id)
-          .eq("role", "OFFICER")
-          .eq("is_active", true),
-        admin
-          .from("agencies")
-          .select("id", { count: "exact", head: true })
-          .eq("is_active", true)
-          .neq("id", id),
-      ]);
-
-    if (
-      openTicketsRes.error ||
-      activeOfficersRes.error ||
-      otherActiveAgenciesRes.error
-    ) {
-      return NextResponse.json(
-        { error: "Gagal memeriksa ketergantungan instansi." },
-        { status: 500, headers: noStore },
-      );
-    }
-
-    const openTicketCount = openTicketsRes.count ?? 0;
-    if (openTicketCount > 0) {
-      return NextResponse.json(
-        {
-          error: `Instansi masih memiliki ${openTicketCount} tiket aktif. Alihkan atau selesaikan tiket sebelum menonaktifkan instansi.`,
-        },
-        { status: 409, headers: noStore },
-      );
-    }
-
-    const activeOfficerCount = activeOfficersRes.count ?? 0;
-    if (activeOfficerCount > 0) {
-      return NextResponse.json(
-        {
-          error: `Instansi masih memiliki ${activeOfficerCount} petugas aktif. Pindahkan atau nonaktifkan petugas terlebih dahulu sebelum menonaktifkan instansi.`,
-        },
-        { status: 409, headers: noStore },
-      );
-    }
-
-    if ((otherActiveAgenciesRes.count ?? 0) === 0) {
-      return NextResponse.json(
-        {
-          error:
-            "Minimal harus terdapat 1 instansi aktif agar pelaporan publik tetap dapat beroperasi.",
-        },
-        { status: 409, headers: noStore },
-      );
-    }
+  if (resultStatus === "OPEN_TICKETS") {
+    const openTicketCount = firstRow?.conflict_count ?? 0;
+    return NextResponse.json(
+      {
+        error: `Instansi masih memiliki ${openTicketCount} tiket aktif. Alihkan atau selesaikan tiket sebelum menonaktifkan instansi.`,
+      },
+      { status: 409, headers: noStore },
+    );
   }
 
-  const updates: {
-    name?: string;
-    description?: string | null;
-    is_active?: boolean;
-  } = {};
-  if (parsed.data.name !== undefined) updates.name = parsed.data.name;
-  if (parsed.data.description !== undefined) {
-    updates.description = parsed.data.description || null;
-  }
-  if (parsed.data.isActive !== undefined) {
-    updates.is_active = parsed.data.isActive;
+  if (resultStatus === "ACTIVE_OFFICERS") {
+    const activeOfficerCount = firstRow?.conflict_count ?? 0;
+    return NextResponse.json(
+      {
+        error: `Instansi masih memiliki ${activeOfficerCount} petugas aktif. Pindahkan atau nonaktifkan petugas terlebih dahulu sebelum menonaktifkan instansi.`,
+      },
+      { status: 409, headers: noStore },
+    );
   }
 
-  const { data: updated, error: updateErr } = await admin
-    .from("agencies")
-    .update(updates)
-    .eq("id", id)
-    .select("id, name, code, description, is_active")
-    .single();
+  if (resultStatus === "LAST_ACTIVE_AGENCY") {
+    return NextResponse.json(
+      {
+        error:
+          "Minimal harus terdapat 1 instansi aktif agar pelaporan publik tetap dapat beroperasi.",
+      },
+      { status: 409, headers: noStore },
+    );
+  }
 
-  if (updateErr) {
+  if (resultStatus !== "OK" || !firstRow?.agency_id) {
     return NextResponse.json(
       { error: "Gagal memperbarui instansi." },
       { status: 500, headers: noStore },
@@ -162,7 +133,16 @@ export async function PATCH(
   }
 
   return NextResponse.json(
-    { ok: true, agency: updated },
+    {
+      ok: true,
+      agency: {
+        id: firstRow.agency_id,
+        name: firstRow.name,
+        code: firstRow.code,
+        description: firstRow.description ?? null,
+        is_active: firstRow.is_active,
+      },
+    },
     { status: 200, headers: noStore },
   );
 }
