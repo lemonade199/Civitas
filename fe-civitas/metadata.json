@@ -1,0 +1,6 @@
+{
+  "name": "CIVITAS — Sistem Integritas & Transparansi Publik",
+  "description": "Portal pengaduan publik terintegrasi dengan Smart Triage, pemantauan SLA terbuka, dan Audit Trail SHA-256 yang dapat diverifikasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
