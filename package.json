@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "pnpm --dir fe-civitas build",
     "dev": "next dev --turbopack",
+    "prebuild": "pnpm --dir fe-civitas install --frozen-lockfile && pnpm --dir fe-civitas build",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",

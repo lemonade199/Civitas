@@ -37,9 +37,9 @@ const scriptSrc =
 const cspHeader = [
   "default-src 'self'",
   scriptSrc,
-  "style-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   `img-src 'self' blob: data: ${supabaseConfig.origin}`,
-  "font-src 'self' data:",
+  "font-src 'self' data: https://fonts.gstatic.com",
   `connect-src 'self' ${supabaseConfig.origin}`,
   "object-src 'none'",
   "frame-ancestors 'none'",
@@ -49,6 +49,16 @@ const cspHeader = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: "/",
+          destination: "/fe/index.html",
+        },
+      ],
+    };
+  },
   images: {
     remotePatterns: [
       {
