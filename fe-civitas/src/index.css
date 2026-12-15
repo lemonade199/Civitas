@@ -41,6 +41,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+.cvl-category-scroller {
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.cvl-category-scroller::-webkit-scrollbar {
+  display: none;
+}
+
 /* Interactive Workflow Slider & Landing Reveal Animations */
 @keyframes cvl-rise {
   from {

@@ -1,27 +1,28 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   BarChart3,
   Box,
+  Building2,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
   FilePlus2,
+  HardHat,
+  HeartHandshake,
+  Leaf,
+  Lightbulb,
   Pause,
   Play,
   Plus,
   Search,
+  ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
 import { useCivitas } from "../../context/CivitasContext";
 import { getSlaMetrics } from "../../lib/sla";
-import {
-  HERO_IMAGE,
-  ROAD_REPAIR_IMAGE,
-  STREETLIGHT_IMAGE,
-  WASTE_CLEANUP_IMAGE,
-} from "../../data/seedData";
+import { HERO_IMAGE, STREETLIGHT_IMAGE } from "../../data/seedData";
 import { ResilientImage } from "../../components/ResilientImage";
 
 const SLIDE_MS = 7000;
@@ -774,6 +775,44 @@ function WorkflowSlider() {
   );
 }
 
+const AGENCY_CATEGORY_META: Record<
+  string,
+  {
+    categoryTitle: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }
+> = {
+  DISHUB: {
+    categoryTitle: "Penerangan & Lalu Lintas",
+    icon: Lightbulb,
+  },
+  DPU: {
+    categoryTitle: "Jalan & Infrastruktur",
+    icon: HardHat,
+  },
+  DLH: {
+    categoryTitle: "Lingkungan & Kebersihan",
+    icon: Leaf,
+  },
+  SATPOL: {
+    categoryTitle: "Ketertiban Umum",
+    icon: ShieldAlert,
+  },
+  DINSOS: {
+    categoryTitle: "Layanan Sosial",
+    icon: HeartHandshake,
+  },
+};
+
+function getAgencyCategoryMeta(code: string, fallbackName: string) {
+  return (
+    AGENCY_CATEGORY_META[code.toUpperCase()] ?? {
+      categoryTitle: fallbackName,
+      icon: Building2,
+    }
+  );
+}
+
 /* ---------------- Main Landing Page ---------------- */
 
 export function LandingPage({
@@ -785,6 +824,9 @@ export function LandingPage({
   const [quickCode, setQuickCode] = useState("");
   const [quickError, setQuickError] = useState("");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const categoryTrackRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollPrev, setCanScrollPrev] = useState(false);
+  const [canScrollNext, setCanScrollNext] = useState(true);
 
   const total = tickets.length;
   const completed = tickets.filter((t) => t.status === "COMPLETED").length;
@@ -800,6 +842,56 @@ export function LandingPage({
     completed > 0 ? Math.round((onTimeCompleted / completed) * 100) : 0;
 
   const activeAgencies = agencies.filter((a) => a.isActive);
+
+  const updateCategoryScrollState = useCallback(() => {
+    const el = categoryTrackRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    setCanScrollPrev(el.scrollLeft > 4);
+    setCanScrollNext(el.scrollLeft < maxScroll - 4);
+  }, []);
+
+  useEffect(() => {
+    const el = categoryTrackRef.current;
+    if (!el) return;
+    updateCategoryScrollState();
+
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(updateCategoryScrollState);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [activeAgencies.length, updateCategoryScrollState]);
+
+  const scrollCategoryBy = (direction: -1 | 1) => {
+    const el = categoryTrackRef.current;
+    if (!el) return;
+    const cards = Array.from(el.children) as HTMLElement[];
+    if (cards.length === 0) return;
+
+    const currentLeft = el.scrollLeft;
+    let closestIdx = 0;
+    let minDist = Infinity;
+    cards.forEach((card, idx) => {
+      const dist = Math.abs(card.offsetLeft - currentLeft);
+      if (dist < minDist) {
+        minDist = dist;
+        closestIdx = idx;
+      }
+    });
+
+    const targetIdx = Math.max(
+      0,
+      Math.min(cards.length - 1, closestIdx + direction),
+    );
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    el.scrollTo({
+      left: cards[targetIdx].offsetLeft,
+      behavior: reducedMotion ? "auto" : "smooth",
+    });
+  };
 
   const handleQuickTrack = (e: React.FormEvent) => {
     e.preventDefault();
@@ -820,32 +912,17 @@ export function LandingPage({
     onNavigate(`/track/${encodeURIComponent(found.trackingCode)}`);
   };
 
-  const featuredServices = [
-    {
-      id: "dishub",
-      title: "Penerangan & Lalu Lintas",
-      agencyCode: "DISHUB",
-      desc: "Lampu jalan mati, kabel putus, atau rambu rusak.",
-      image: STREETLIGHT_IMAGE,
-      alt: "Perbaikan lampu penerangan jalan umum oleh petugas",
-    },
-    {
-      id: "dpu",
-      title: "Jalan & Infrastruktur",
-      agencyCode: "DPU",
-      desc: "Jalan berlubang, jalan amblas, atau drainase tersumbat.",
-      image: ROAD_REPAIR_IMAGE,
-      alt: "Perbaikan permukaan jalan dan drainase kota",
-    },
-    {
-      id: "dlh",
-      title: "Lingkungan & Kebersihan",
-      agencyCode: "DLH",
-      desc: "Tumpukan sampah, pohon tumbang, dan kebersihan kota.",
-      image: WASTE_CLEANUP_IMAGE,
-      alt: "Penanganan kebersihan lingkungan dan ruang publik",
-    },
-  ];
+  const serviceCategories = activeAgencies.map((ag) => {
+    const meta = getAgencyCategoryMeta(ag.code, ag.shortName || ag.name);
+    return {
+      id: ag.id,
+      title: meta.categoryTitle,
+      agencyCode: ag.code,
+      agencyName: ag.shortName || ag.name,
+      desc: ag.description,
+      icon: meta.icon,
+    };
+  });
 
   const quickHighlights = [
     {
@@ -1002,68 +1079,108 @@ export function LandingPage({
         </div>
       </div>
 
-      {/* 2. Clean 3-Card Photo Showcase */}
+      {/* 2. Category Horizontal Snap Scroller */}
       <section
         id="layanan"
         className="mx-auto max-w-6xl px-4 pt-16 pb-12 sm:px-6 lg:px-8 lg:pt-20 lg:pb-14"
       >
-        <div className="flex items-end justify-between gap-4 mb-7">
+        <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
           <h2 className="font-display text-2xl font-bold tracking-tight text-[#14213D] sm:text-3xl">
             Layanan Pengaduan Utama
           </h2>
-          <button
-            type="button"
-            onClick={() => onNavigate("/report")}
-            className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#14213D]/75 transition-colors hover:text-[#14213D] cursor-pointer"
-          >
-            Semua kategori
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onNavigate("/report")}
+              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#14213D]/75 transition-colors hover:text-[#14213D] cursor-pointer"
+            >
+              Semua kategori
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+
+            <div className="hidden md:inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => scrollCategoryBy(-1)}
+                disabled={!canScrollPrev}
+                aria-label="Geser kategori ke kiri"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5E5E5] bg-white text-[#14213D] transition-colors hover:border-[#14213D] hover:bg-[#F6F8FC] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FCA311]"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollCategoryBy(1)}
+                disabled={!canScrollNext}
+                aria-label="Geser kategori ke kanan"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5E5E5] bg-white text-[#14213D] transition-colors hover:border-[#14213D] hover:bg-[#F6F8FC] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FCA311]"
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div className="grid gap-6 md:grid-cols-3">
-          {featuredServices.map((item) => {
+        <div
+          ref={categoryTrackRef}
+          onScroll={updateCategoryScrollState}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowRight") {
+              e.preventDefault();
+              scrollCategoryBy(1);
+            } else if (e.key === "ArrowLeft") {
+              e.preventDefault();
+              scrollCategoryBy(-1);
+            }
+          }}
+          tabIndex={0}
+          role="region"
+          aria-label="Daftar kategori layanan pengaduan utama"
+          className="cvl-category-scroller -my-2 flex gap-5 overflow-x-auto py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FCA311] focus-visible:rounded-2xl"
+        >
+          {serviceCategories.map((item) => {
+            const Icon = item.icon;
             const count = tickets.filter((t) => t.agencyId === item.id).length;
             return (
               <article
                 key={item.id}
-                className="group flex flex-col overflow-hidden rounded-2xl bg-white shadow-[0_12px_32px_-18px_rgba(20,33,61,0.16)] transition-transform duration-200 hover:-translate-y-1"
+                className="group flex flex-[0_0_88%] sm:flex-[0_0_calc((100%-1.25rem)/2)] lg:flex-[0_0_calc((100%-2.5rem)/3)] snap-start flex-col justify-between rounded-2xl border border-[#E5E5E5] bg-white p-5 sm:p-6 shadow-[0_12px_32px_-18px_rgba(20,33,61,0.16)] transition-transform duration-200 hover:-translate-y-1 hover:border-[#14213D]/30"
               >
-                <div className="aspect-[16/10] w-full overflow-hidden bg-[#14213D]/5">
-                  <ResilientImage
-                    src={item.image}
-                    alt={item.alt}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                  />
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#14213D] text-[#FCA311] transition-colors group-hover:bg-[#FCA311] group-hover:text-[#14213D]">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="rounded-md bg-[#E5E5E5]/70 px-2.5 py-1 font-mono text-[11px] font-bold text-[#14213D] tabular-nums">
+                      {item.agencyCode}
+                    </span>
+                  </div>
+
+                  <h3 className="mt-5 font-display text-base font-bold text-[#14213D]">
+                    {item.title}
+                  </h3>
+                  <p className="mt-1 text-xs font-medium text-[#14213D]/65 tabular-nums">
+                    {item.agencyName} · {fmtInt(count)} laporan
+                  </p>
+                  <p className="mt-2.5 text-sm leading-relaxed text-[#14213D]/75">
+                    {item.desc}
+                  </p>
                 </div>
 
-                <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
-                  <div>
-                    <h3 className="font-display text-base font-bold text-[#14213D]">
-                      {item.title}
-                    </h3>
-                    <p className="mt-1 text-xs font-medium text-[#14213D]/55 tabular-nums">
-                      {item.agencyCode} · {fmtInt(count)} laporan
-                    </p>
-                    <p className="mt-2.5 text-sm leading-relaxed text-[#14213D]/70">
-                      {item.desc}
-                    </p>
-                  </div>
-
-                  <div className="mt-5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onNavigate(
-                          `/transparency?agency=${encodeURIComponent(item.id)}`,
-                        )
-                      }
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#F4F6FA] px-3.5 py-2 text-xs font-semibold text-[#14213D] transition-colors hover:bg-[#14213D] hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14213D]"
-                    >
-                      Lihat Kinerja
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
+                <div className="mt-5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onNavigate(
+                        `/transparency?agency=${encodeURIComponent(item.id)}`,
+                      )
+                    }
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#E5E5E5]/55 px-3.5 py-2 text-xs font-semibold text-[#14213D] transition-colors hover:bg-[#14213D] hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14213D]"
+                  >
+                    Lihat Kinerja
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
                 </div>
               </article>
             );
