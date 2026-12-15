@@ -1089,36 +1089,25 @@ export function LandingPage({
             Layanan Pengaduan Utama
           </h2>
 
-          <div className="flex items-center gap-3">
+          <div className="hidden md:inline-flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => onNavigate("/report")}
-              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#14213D]/75 transition-colors hover:text-[#14213D] cursor-pointer"
+              onClick={() => scrollCategoryBy(-1)}
+              disabled={!canScrollPrev}
+              aria-label="Geser kategori ke kiri"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5E5E5] bg-white text-[#14213D] transition-colors hover:border-[#14213D] hover:bg-[#F6F8FC] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FCA311]"
             >
-              Semua kategori
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
-
-            <div className="hidden md:inline-flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => scrollCategoryBy(-1)}
-                disabled={!canScrollPrev}
-                aria-label="Geser kategori ke kiri"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5E5E5] bg-white text-[#14213D] transition-colors hover:border-[#14213D] hover:bg-[#F6F8FC] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FCA311]"
-              >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollCategoryBy(1)}
-                disabled={!canScrollNext}
-                aria-label="Geser kategori ke kanan"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5E5E5] bg-white text-[#14213D] transition-colors hover:border-[#14213D] hover:bg-[#F6F8FC] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FCA311]"
-              >
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => scrollCategoryBy(1)}
+              disabled={!canScrollNext}
+              aria-label="Geser kategori ke kanan"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5E5E5] bg-white text-[#14213D] transition-colors hover:border-[#14213D] hover:bg-[#F6F8FC] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FCA311]"
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
         </div>
 
