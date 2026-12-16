@@ -7,6 +7,7 @@ import {
   getBearerStaff,
   hydrateFeAuditEvents,
   hydrateFeTickets,
+  sanitizeFeAttachment,
 } from "@/lib/server/fe-adapter";
 import type { AuditLog, Ticket } from "@/types/database";
 
@@ -48,31 +49,24 @@ export async function POST(
     return feError("Catatan penyelesaian minimal 5 karakter.", 400, "VALIDATION_ERROR", request);
   }
 
-  const files = Array.isArray(body.files) ? body.files : [];
+  const rawFiles = Array.isArray(body.files) ? body.files.slice(0, 5) : [];
+  const sanitizedFiles = [];
+  for (const f of rawFiles) {
+    const res = sanitizeFeAttachment(f, authz.ticket.id, "completion-");
+    if (!res.ok) {
+      return feError(res.error, 400, "VALIDATION_ERROR", request);
+    }
+    sanitizedFiles.push(res);
+  }
+
   const admin = createAdminClient();
   const nowIso = new Date().toISOString();
-
-  if (files.length > 0) {
-    await admin.from("ticket_evidence").insert(
-      files.slice(0, 5).map((f) => ({
-        ticket_id: authz.ticket.id,
-        kind: "COMPLETION",
-        is_public: true,
-        storage_path: `fe/${authz.ticket.id}/completion-${f.name}`,
-        file_name: f.name,
-        mime_type: f.type || "image/jpeg",
-        file_size: Math.max(1024, Math.round((f.sizeKb || 1) * 1024)),
-        uploaded_by: staff.id,
-        uploaded_at: nowIso,
-      })),
-    );
-  }
 
   const auditPayload = {
     from_status: authz.ticket.status,
     to_status: "COMPLETED",
     public_note: resolutionNote,
-    evidence_count: files.length,
+    evidence_count: sanitizedFiles.length,
   };
 
   const { data: rows, error, conflict } = await runWithAuditChainRetry({
@@ -105,6 +99,22 @@ export async function POST(
 
   if (conflict || error || !rows || rows[0]?.result_status !== "OK") {
     return feError("Gagal menyelesaikan tiket.", 409, "COMPLETE_FAILED", request);
+  }
+
+  if (sanitizedFiles.length > 0) {
+    await admin.from("ticket_evidence").insert(
+      sanitizedFiles.map((f) => ({
+        ticket_id: authz.ticket.id,
+        kind: "COMPLETION",
+        is_public: true,
+        storage_path: f.storagePath,
+        file_name: f.fileName,
+        mime_type: f.mimeType,
+        file_size: f.fileSize,
+        uploaded_by: staff.id,
+        uploaded_at: nowIso,
+      })),
+    );
   }
 
   const [ticketRes, auditRes] = await Promise.all([

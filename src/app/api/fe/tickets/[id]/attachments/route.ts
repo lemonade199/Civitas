@@ -7,6 +7,7 @@ import {
   getBearerStaff,
   hydrateFeAuditEvents,
   hydrateFeTickets,
+  sanitizeFeAttachment,
 } from "@/lib/server/fe-adapter";
 import type { AuditLog, Ticket } from "@/types/database";
 
@@ -36,15 +37,14 @@ export async function POST(
     return feError("Body JSON tidak valid.", 400, "INVALID_JSON", request);
   }
 
-  const fileName = (body.name ?? "").trim();
-  if (!fileName) {
-    return feError("Nama file lampiran wajib diisi.", 400, "VALIDATION_ERROR", request);
+  const sanitized = sanitizeFeAttachment(body, authz.ticket.id);
+  if (!sanitized.ok) {
+    return feError(sanitized.error, 400, "VALIDATION_ERROR", request);
   }
 
   const admin = createAdminClient();
   const nowIso = new Date().toISOString();
-  const mimeType = body.type || "image/jpeg";
-  const fileSize = Math.max(1024, Math.round((body.sizeKb || 1) * 1024));
+  const { fileName, mimeType, fileSize, storagePath } = sanitized;
 
   const auditPayload = {
     file_name: fileName,
@@ -65,7 +65,7 @@ export async function POST(
         p_expected_agency_id: staff.role !== "ADMIN" ? staff.agencyId : null,
         p_kind: "COMPLETION",
         p_is_public: true,
-        p_storage_path: `fe/${authz.ticket.id}/${fileName}`,
+        p_storage_path: storagePath,
         p_file_name: fileName,
         p_mime_type: mimeType,
         p_file_size: fileSize,

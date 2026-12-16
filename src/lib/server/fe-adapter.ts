@@ -1,8 +1,10 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { computeAuditHash } from "@/lib/server/audit";
+import { getAllowedOrigins } from "@/lib/server/origin";
 import { getRuntimeSettings } from "@/lib/server/settings";
 import { getEventTypeLabel } from "@/lib/public-tracking";
 import type { AuthenticatedStaff } from "@/lib/auth/session";
@@ -20,15 +22,104 @@ import type {
 const ALLOWED_METHODS = "GET,POST,PATCH,DELETE,OPTIONS";
 const ALLOWED_HEADERS = "Content-Type, Authorization";
 
+const DEV_VITE_ORIGINS = new Set([
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+]);
+
 export function buildCorsHeaders(request?: Request): Record<string, string> {
-  const origin = request?.headers.get("origin") ?? "*";
-  return {
-    "Access-Control-Allow-Origin": origin,
+  const headers: Record<string, string> = {
     "Access-Control-Allow-Methods": ALLOWED_METHODS,
     "Access-Control-Allow-Headers": ALLOWED_HEADERS,
-    "Access-Control-Allow-Credentials": "true",
     "Cache-Control": "no-store",
     Vary: "Origin",
+  };
+
+  if (!request) return headers;
+
+  const rawOrigin = request.headers.get("origin")?.trim();
+  if (!rawOrigin) return headers;
+
+  const normalizedOrigin = rawOrigin.toLowerCase();
+  const allowed = getAllowedOrigins(request);
+  if (
+    allowed.has(normalizedOrigin) ||
+    (process.env.NODE_ENV !== "production" &&
+      DEV_VITE_ORIGINS.has(normalizedOrigin))
+  ) {
+    headers["Access-Control-Allow-Origin"] = rawOrigin;
+  }
+
+  return headers;
+}
+
+export const ALLOWED_FE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+]);
+
+const MIME_TO_EXT: Record<string, string> = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "application/pdf": ".pdf",
+};
+
+export type SanitizedFeAttachment =
+  | {
+      ok: true;
+      fileName: string;
+      mimeType: string;
+      fileSize: number;
+      storagePath: string;
+    }
+  | { ok: false; error: string };
+
+export function sanitizeFeAttachment(
+  input: { name?: unknown; sizeKb?: unknown; type?: unknown },
+  ticketId: string,
+  prefix = "",
+): SanitizedFeAttachment {
+  const rawName = typeof input.name === "string" ? input.name : "";
+  const baseName = (rawName.split(/[/\\]/).pop() ?? "")
+    .replace(/\.\./g, "")
+    .replace(/[^a-zA-Z0-9._ -]/g, "_")
+    .trim()
+    .slice(0, 120);
+
+  if (!baseName) {
+    return { ok: false, error: "Nama file lampiran wajib diisi dan valid." };
+  }
+
+  const rawType =
+    typeof input.type === "string" && input.type.trim()
+      ? input.type.trim().toLowerCase()
+      : "image/jpeg";
+  if (!ALLOWED_FE_MIME_TYPES.has(rawType)) {
+    return { ok: false, error: "Tipe file lampiran tidak diizinkan." };
+  }
+
+  const sizeKb =
+    input.sizeKb === undefined ? 1 : Number(input.sizeKb);
+  if (!Number.isFinite(sizeKb) || sizeKb <= 0 || sizeKb > 4096) {
+    return {
+      ok: false,
+      error: "Ukuran file lampiran harus antara 1 KB hingga 4 MB.",
+    };
+  }
+
+  const fileSize = Math.min(4194304, Math.max(1024, Math.round(sizeKb * 1024)));
+  const ext = MIME_TO_EXT[rawType] ?? ".bin";
+  const storagePath = `fe/${ticketId}/${prefix}${randomUUID()}${ext}`;
+
+  return {
+    ok: true,
+    fileName: baseName,
+    mimeType: rawType,
+    fileSize,
+    storagePath,
   };
 }
 

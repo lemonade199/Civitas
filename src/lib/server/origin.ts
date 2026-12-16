@@ -10,7 +10,10 @@ function parseOrigin(value: string): string | null {
   }
 }
 
-function getAllowedOrigins(request: Request, env: NodeJS.ProcessEnv): Set<string> {
+export function getAllowedOrigins(
+  request: Request,
+  env: NodeJS.ProcessEnv = process.env,
+): Set<string> {
   const allowed = new Set<string>();
   let requestProtocol = "https:";
 

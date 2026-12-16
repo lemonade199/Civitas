@@ -93,7 +93,7 @@ export async function POST(request: Request) {
     return feError("Body JSON tidak valid.", 400, "INVALID_JSON", request);
   }
 
-  const password = body.initialPassword?.trim() || "civitas123";
+  const password = (body.initialPassword ?? "").trim();
   const parsed = adminUserCreateSchema.safeParse({
     fullName: (body.name ?? "").trim(),
     email: (body.email ?? "").trim().toLowerCase(),

@@ -948,4 +948,45 @@ const feTrackRouteSrc = fs.readFileSync(
 );
 assert.ok(feTrackRouteSrc.includes("ticketRow.agency_id"));
 
+// /api/fe MEDIUM hardening: passwords, rate limits, attachment sanitization, CORS, Cache-Control
+const feUsersRouteSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/fe/users/route.ts"),
+  "utf8",
+);
+assert.equal(feUsersRouteSrc.includes("civitas123"), false);
+
+const feChangePwSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/fe/auth/change-password/route.ts"),
+  "utf8",
+);
+assert.ok(feChangePwSrc.includes("newPassword.length < 8"));
+assert.ok(feChangePwSrc.includes("checkDistributedRateLimit("));
+
+const feLoginSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/fe/auth/login/route.ts"),
+  "utf8",
+);
+assert.ok(feLoginSrc.includes("checkDistributedRateLimit("));
+
+const feForgotPwSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/fe/auth/forgot-password/route.ts"),
+  "utf8",
+);
+assert.ok(feForgotPwSrc.includes("checkDistributedRateLimit("));
+
+assert.ok(feTicketsRouteSrc.includes("checkDistributedRateLimit("));
+assert.ok(feTicketsRouteSrc.includes("sanitizeFeAttachment("));
+
+const feSupportSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/fe/tickets/[id]/support/route.ts"),
+  "utf8",
+);
+assert.ok(feSupportSrc.includes("checkDistributedRateLimit("));
+assert.ok(feSupportSrc.includes("support_ticket_atomic"));
+
+assert.ok(feAdapterSrc.includes("export function sanitizeFeAttachment("));
+assert.ok(feAdapterSrc.includes("getAllowedOrigins("));
+assert.equal(feAdapterSrc.includes("Access-Control-Allow-Credentials"), false);
+assert.ok(nextConfigSrc.includes("/api/fe/:path*"));
+
 console.log("Security hardening checks passed.");

@@ -106,6 +106,10 @@ const nextConfig: NextConfig = {
         source: "/api/cron/:path*",
         headers: [{ key: "Cache-Control", value: "no-store" }],
       },
+      {
+        source: "/api/fe/:path*",
+        headers: [{ key: "Cache-Control", value: "no-store" }],
+      },
     ];
   },
 };

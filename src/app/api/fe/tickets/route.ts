@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { GENESIS_HASH, computeAuditHash } from "@/lib/server/audit";
+import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
 import { getRuntimeSettings } from "@/lib/server/settings";
 import {
   classifyReport,
@@ -15,6 +16,7 @@ import {
   getBearerStaff,
   hydrateFeAuditEvents,
   hydrateFeTickets,
+  sanitizeFeAttachment,
 } from "@/lib/server/fe-adapter";
 import { composeLocationText, reportFormSchema } from "@/lib/validations/report";
 import type { Agency, AuditLog, Ticket, TriageRule } from "@/types/database";
@@ -107,6 +109,31 @@ export async function POST(request: Request) {
   const agencies = (agenciesRes.data ?? []) as Agency[];
   const rules = (rulesRes.data ?? []) as TriageRule[];
 
+  const rate = await checkDistributedRateLimit(
+    "fe-report",
+    request,
+    settings.rateLimitPerMin,
+  );
+  if (!rate.allowed) {
+    return feError(
+      "Terlalu banyak pengiriman laporan. Coba lagi sebentar.",
+      429,
+      "RATE_LIMITED",
+      request,
+    );
+  }
+
+  const ticketId = randomUUID();
+  const rawFiles = Array.isArray(body.files) ? body.files.slice(0, 5) : [];
+  const sanitizedFiles = [];
+  for (const f of rawFiles) {
+    const res = sanitizeFeAttachment(f, ticketId);
+    if (!res.ok) {
+      return feError(res.error, 400, "VALIDATION_ERROR", request);
+    }
+    sanitizedFiles.push(res);
+  }
+
   if (agencies.length === 0) {
     return feError("Belum ada instansi aktif yang tersedia.", 503, "NO_ACTIVE_AGENCY", request);
   }
@@ -131,7 +158,6 @@ export async function POST(request: Request) {
     triage.slaMinutes,
     settings.slaMode,
   ).toISOString();
-  const ticketId = randomUUID();
   const trackingCode = generateTrackingCode();
 
   const { data: insertedTicket, error: insertErr } = await admin
@@ -173,17 +199,16 @@ export async function POST(request: Request) {
     });
   }
 
-  const files = Array.isArray(body.files) ? body.files.slice(0, 5) : [];
-  if (files.length > 0) {
+  if (sanitizedFiles.length > 0) {
     await admin.from("ticket_evidence").insert(
-      files.map((f) => ({
+      sanitizedFiles.map((f) => ({
         ticket_id: ticketId,
         kind: "REPORT",
         is_public: true,
-        storage_path: `fe/${ticketId}/${f.name}`,
-        file_name: f.name,
-        mime_type: f.type || "image/jpeg",
-        file_size: Math.max(1024, Math.round((f.sizeKb || 1) * 1024)),
+        storage_path: f.storagePath,
+        file_name: f.fileName,
+        mime_type: f.mimeType,
+        file_size: f.fileSize,
         uploaded_at: nowIso,
       })),
     );

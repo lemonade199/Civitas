@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabasePublicEnv, isSupabaseAdminConfigured } from "@/lib/supabase/env";
+import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
 import { feError, feJson, feOptions, mapStaffProfile } from "@/lib/server/fe-adapter";
 import type { UserRole } from "@/types/database";
 
@@ -11,6 +12,16 @@ export function OPTIONS(request: Request) {
 export async function POST(request: Request) {
   if (!isSupabaseAdminConfigured()) {
     return feError("Layanan backend belum dikonfigurasi.", 503, "BACKEND_UNCONFIGURED", request);
+  }
+
+  const rate = await checkDistributedRateLimit("fe-login", request, 10);
+  if (!rate.allowed) {
+    return feError(
+      "Terlalu banyak percobaan login. Coba lagi nanti.",
+      429,
+      "RATE_LIMITED",
+      request,
+    );
   }
 
   let body: { email?: string; password?: string };

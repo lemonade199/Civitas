@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { getSupabasePublicEnv, isSupabaseConfigured } from "@/lib/supabase/env";
+import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
 import { feError, feJson, feOptions } from "@/lib/server/fe-adapter";
 
 export function OPTIONS(request: Request) {
@@ -9,6 +10,16 @@ export function OPTIONS(request: Request) {
 export async function POST(request: Request) {
   if (!isSupabaseConfigured()) {
     return feError("Layanan autentikasi belum dikonfigurasi.", 503, "UNCONFIGURED", request);
+  }
+
+  const rate = await checkDistributedRateLimit("fe-forgot-password", request, 5);
+  if (!rate.allowed) {
+    return feError(
+      "Terlalu banyak permintaan reset password. Coba lagi nanti.",
+      429,
+      "RATE_LIMITED",
+      request,
+    );
   }
 
   let body: { email?: string };
