@@ -37,9 +37,8 @@ const LOGIN_CSS = `
   display: flex;
   flex-direction: column;
 }
-.civitas-login *, .civitas-login *::before, .civitas-login *::after {
-  animation: none !important;
-  transition: none !important;
+.civitas-login button, .civitas-login input {
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
 }
 .login-white-wave {
   position: absolute;
@@ -561,7 +560,7 @@ export function LoginPage({
             {error && (
               <div
                 role="alert"
-                className="mt-5 flex items-center gap-2.5 rounded-xl border-l-4 border-[#14213D] bg-[#E5E5E5] px-4 py-3 text-xs font-semibold text-black"
+                className="mt-5 flex items-center gap-2.5 rounded-xl border-l-4 border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-xs font-semibold text-[#991B1B]"
               >
                 <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{error}</span>
@@ -580,6 +579,7 @@ export function LoginPage({
                   id="l-email"
                   type="email"
                   required
+                  autoFocus
                   autoComplete="email"
                   value={email}
                   onChange={(e) => {
@@ -658,11 +658,16 @@ export function LoginPage({
                 className="login-submit inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#FCA311] text-sm font-bold tracking-wide text-[#14213D] hover:bg-[#14213D] hover:text-white disabled:opacity-70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14213D] focus-visible:ring-offset-2"
               >
                 {loading ? (
-                  <Loader2 className="h-4 w-4" aria-hidden="true" />
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    Memproses...
+                  </>
                 ) : (
-                  <LogIn className="h-4 w-4" aria-hidden="true" />
+                  <>
+                    <LogIn className="h-4 w-4" aria-hidden="true" />
+                    Masuk
+                  </>
                 )}
-                Masuk
               </button>
             </form>
 

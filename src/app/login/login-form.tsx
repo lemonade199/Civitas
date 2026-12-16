@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import { loginAction, type LoginFormState } from "./actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +12,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { AlertCircle, Eye, EyeOff, Info, Loader2, LogIn } from "lucide-react";
+import { AlertCircle, ArrowLeft, Eye, EyeOff, Info, Loader2, LogIn } from "lucide-react";
 import { CivitasLogo } from "@/components/shared/civitas-logo";
 
 interface LoginFormProps {
@@ -46,8 +47,17 @@ export function LoginForm({
     (initialErrorCode ? (URL_ERROR_MESSAGES[initialErrorCode] ?? null) : null);
 
   return (
-    <div className="mx-auto flex min-h-[75vh] max-w-md items-center px-4 py-10">
-      <Card className="w-full">
+    <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
+      <div className="mb-4">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-muted-foreground shadow-xs transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Kembali ke Beranda
+        </Link>
+      </div>
+      <Card className="w-full shadow-md">
         <CardHeader>
           <div className="mb-2 flex items-center gap-2.5">
             <CivitasLogo size={36} />
@@ -99,6 +109,7 @@ export function LoginForm({
                 name="email"
                 type="email"
                 required
+                autoFocus
                 autoComplete="email"
                 placeholder="petugas@civitas.go.id"
               />

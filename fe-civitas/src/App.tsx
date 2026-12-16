@@ -249,6 +249,11 @@ function CivitasAppShell() {
     (path.startsWith("/officer") ||
       (path === "/transparency" && query.mode === "officer"));
 
+  const isLoginLayout =
+    !isAdminLayout &&
+    !isOfficerLayout &&
+    (path === "/login" || path.startsWith("/officer") || path.startsWith("/admin"));
+
   return (
     <div className="min-h-screen bg-[#F6F8FC] text-[#010038] flex flex-col">
       {isAdminLayout ? (
@@ -269,12 +274,14 @@ function CivitasAppShell() {
         >
           {renderPage()}
         </SidebarLayout>
+      ) : isLoginLayout ? (
+        <main className="flex-1">{renderPage()}</main>
       ) : (
         <>
           <Navbar currentPath={path} onNavigate={navigate} />
           <main
             className={
-              path === "/" || path === "/login" || path === "/alur"
+              path === "/" || path === "/alur"
                 ? "flex-1"
                 : "flex-1 pt-20"
             }

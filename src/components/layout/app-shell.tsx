@@ -192,6 +192,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
     pathname.startsWith("/officer") &&
     (initialStaff?.role === "OFFICER" || initialStaff?.role === "ADMIN");
   const isSidebarLayout = isAdminSidebar || isOfficerSidebar;
+  const isLoginPage = pathname === "/login";
 
   const sidebarItems = isAdminSidebar ? ADMIN_NAV : OFFICER_NAV;
   const portalHref = initialStaff
@@ -208,7 +209,8 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
       </a>
       {!isSidebarLayout ? (
         <>
-          <header className="fixed top-3 inset-x-0 z-40 px-4 sm:px-6 pointer-events-none">
+          {!isLoginPage && (
+            <header className="fixed top-3 inset-x-0 z-40 px-4 sm:px-6 pointer-events-none">
             <div className="pointer-events-auto mx-auto flex w-full max-w-5xl items-center justify-between gap-3 rounded-full bg-[#111318]/95 p-1.5 shadow-[0_14px_34px_-6px_rgba(1,0,56,0.32)] ring-1 ring-white/10 backdrop-blur-md">
               <Link
                 href="/"
@@ -377,10 +379,11 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
               </nav>
             )}
           </header>
+          )}
 
           <main
             id="main-content"
-            className={pathname === "/" ? "flex-1" : "flex-1 pt-20"}
+            className={pathname === "/" || isLoginPage ? "flex-1" : "flex-1 pt-20"}
           >
             {children}
           </main>

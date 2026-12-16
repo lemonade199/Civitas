@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LayoutDashboard, Menu, X } from "lucide-react";
 import { useCivitas } from "../context/CivitasContext";
 import { CivitasLogo } from "./CivitasLogo";
@@ -18,6 +18,17 @@ const PUBLIC_NAV = [
 export function Navbar({ currentPath, onNavigate }: NavbarProps) {
   const { isAuthenticated, role } = useCivitas();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
 
   const handleNav = (path: string) => {
     setMobileOpen(false);
@@ -40,6 +51,7 @@ export function Navbar({ currentPath, onNavigate }: NavbarProps) {
         <button
           type="button"
           onClick={() => handleNav("/")}
+          title="CIVITAS — Beranda"
           aria-label="CIVITAS — Beranda"
           className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white shadow-xs transition-transform hover:scale-[1.03] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#111318]"
         >
@@ -55,6 +67,7 @@ export function Navbar({ currentPath, onNavigate }: NavbarProps) {
                 key={item.path}
                 type="button"
                 onClick={() => handleNav(item.path)}
+                aria-current={active ? "page" : undefined}
                 className={`relative rounded-full py-1.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#111318] ${
                   active
                     ? "text-white font-semibold"
@@ -114,7 +127,13 @@ export function Navbar({ currentPath, onNavigate }: NavbarProps) {
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="pointer-events-auto mx-auto mt-2 w-full max-w-4xl rounded-2xl bg-[#111318]/95 p-3 shadow-xl ring-1 ring-white/10 backdrop-blur-md lg:hidden">
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setMobileOpen(false)}
+            className="pointer-events-auto fixed inset-0 -z-10 bg-black/20 backdrop-blur-[1px] lg:hidden"
+          />
+          <div className="pointer-events-auto mx-auto mt-2 w-full max-w-4xl rounded-2xl bg-[#111318]/95 p-3 shadow-xl ring-1 ring-white/10 backdrop-blur-md lg:hidden">
           <div className="flex flex-col gap-1">
             {PUBLIC_NAV.map((item) => {
               const active = isActive(item.path);
@@ -150,7 +169,8 @@ export function Navbar({ currentPath, onNavigate }: NavbarProps) {
               </button>
             </div>
           </div>
-        </div>
+          </div>
+        </>
       )}
     </header>
   );
