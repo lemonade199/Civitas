@@ -308,6 +308,43 @@ function mapEvidence(row: TicketEvidence): FeTicketAttachment {
   };
 }
 
+const PUBLIC_AUDIT_PAYLOAD_KEYS = new Set([
+  "status",
+  "from_status",
+  "to_status",
+  "priority",
+  "category",
+  "agency_id",
+  "from_agency_id",
+  "to_agency_id",
+  "tracking_code",
+  "is_escalated",
+  "transfer_count",
+  "public_note",
+]);
+
+export function canStaffViewTicketPrivateData(
+  staff: AuthenticatedStaff | null,
+  ticketAgencyId: string | null | undefined,
+): boolean {
+  if (!staff) return false;
+  if (staff.role === "ADMIN") return true;
+  if (!staff.agencyId || !ticketAgencyId) return false;
+  return staff.agencyId === ticketAgencyId;
+}
+
+export function pickPublicAuditPayload(
+  payload: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(payload)) {
+    if (PUBLIC_AUDIT_PAYLOAD_KEYS.has(k)) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 export async function hydrateFeTickets(
   ticketRows: Ticket[],
   staff: AuthenticatedStaff | null,
@@ -316,6 +353,12 @@ export async function hydrateFeTickets(
 
   const admin = createAdminClient();
   const ticketIds = ticketRows.map((t) => t.id);
+  const authorizedTicketIds = new Set<string>(
+    ticketRows
+      .filter((row) => canStaffViewTicketPrivateData(staff, row.agency_id))
+      .map((row) => row.id),
+  );
+  const authorizedIdList = [...authorizedTicketIds];
 
   const [evidenceRes, transfersRes, eventsRes, reportersRes, profilesRes] =
     await Promise.all([
@@ -334,13 +377,23 @@ export async function hydrateFeTickets(
         .select("*")
         .in("ticket_id", ticketIds)
         .order("created_at", { ascending: true }),
-      staff
+      authorizedIdList.length > 0
         ? admin
             .from("ticket_reporters")
             .select("*")
-            .in("ticket_id", ticketIds)
-        : Promise.resolve({ data: [] as Array<{ ticket_id: string; reporter_name: string | null; reporter_contact: string | null }> }),
-      admin.from("profiles").select("id, full_name"),
+            .in("ticket_id", authorizedIdList)
+        : Promise.resolve({
+            data: [] as Array<{
+              ticket_id: string;
+              reporter_name: string | null;
+              reporter_contact: string | null;
+            }>,
+          }),
+      authorizedIdList.length > 0
+        ? admin.from("profiles").select("id, full_name")
+        : Promise.resolve({
+            data: [] as Array<{ id: string; full_name: string }>,
+          }),
     ]);
 
   const profileMap = new Map<string, string>();
@@ -350,7 +403,7 @@ export async function hydrateFeTickets(
 
   const evidenceByTicket = new Map<string, TicketEvidence[]>();
   for (const ev of (evidenceRes.data ?? []) as TicketEvidence[]) {
-    if (!staff && !ev.is_public) continue;
+    if (!authorizedTicketIds.has(ev.ticket_id) && !ev.is_public) continue;
     const list = evidenceByTicket.get(ev.ticket_id) ?? [];
     list.push(ev);
     evidenceByTicket.set(ev.ticket_id, list);
@@ -398,7 +451,8 @@ export async function hydrateFeTickets(
       .reverse()
       .find((e) => e.event_type === "REJECTED");
 
-    const canSeeReporter = Boolean(staff && !row.is_anonymous && reporter);
+    const canViewPrivate = authorizedTicketIds.has(row.id);
+    const canSeeReporter = Boolean(canViewPrivate && !row.is_anonymous && reporter);
 
     return {
       id: row.id,
@@ -434,7 +488,9 @@ export async function hydrateFeTickets(
         fromAgencyId: tr.from_agency_id,
         toAgencyId: tr.to_agency_id,
         reason: tr.reason,
-        actorLabel: profileMap.get(tr.transferred_by) ?? "Petugas Instansi",
+        actorLabel: canViewPrivate
+          ? (profileMap.get(tr.transferred_by) ?? "Petugas Instansi")
+          : "Petugas Instansi",
         timestamp: tr.created_at,
       })),
       supportCount: row.support_count,
@@ -473,18 +529,44 @@ export async function hydrateFeAuditEvents(
   logs: AuditLog[],
   ticketCodeMap: Map<string, string>,
   staff: AuthenticatedStaff | null,
+  ticketAgencyMap?: Map<string, string>,
 ): Promise<FeAuditEvent[]> {
   if (logs.length === 0) return [];
 
   const admin = createAdminClient();
   const ticketIds = [...new Set(logs.map((l) => l.ticket_id))];
-  const [profilesRes, eventsRes] = await Promise.all([
-    admin.from("profiles").select("id, full_name"),
+  const resolvedAgencyMap = new Map<string, string>(ticketAgencyMap ?? []);
+  const missingAgencyTicketIds =
+    staff && staff.role !== "ADMIN"
+      ? ticketIds.filter((id) => !resolvedAgencyMap.has(id))
+      : [];
+
+  const [profilesRes, eventsRes, ticketAgenciesRes] = await Promise.all([
+    staff
+      ? admin.from("profiles").select("id, full_name")
+      : Promise.resolve({
+          data: [] as Array<{ id: string; full_name: string }>,
+        }),
     admin
       .from("ticket_events")
       .select("ticket_id, event_type, public_note, internal_note, created_at")
       .in("ticket_id", ticketIds),
+    missingAgencyTicketIds.length > 0
+      ? admin
+          .from("tickets")
+          .select("id, agency_id")
+          .in("id", missingAgencyTicketIds)
+      : Promise.resolve({
+          data: [] as Array<{ id: string; agency_id: string }>,
+        }),
   ]);
+
+  for (const t of (ticketAgenciesRes.data ?? []) as Array<{
+    id: string;
+    agency_id: string;
+  }>) {
+    resolvedAgencyMap.set(t.id, t.agency_id);
+  }
 
   const profileMap = new Map<string, string>();
   for (const p of (profilesRes.data ?? []) as Array<{ id: string; full_name: string }>) {
@@ -500,6 +582,10 @@ export async function hydrateFeAuditEvents(
   }>;
 
   return logs.map((log) => {
+    const canViewPrivate = canStaffViewTicketPrivateData(
+      staff,
+      resolvedAgencyMap.get(log.ticket_id),
+    );
     const matchedEvent = eventsList.find(
       (ev) =>
         ev.ticket_id === log.ticket_id &&
@@ -534,21 +620,25 @@ export async function hydrateFeAuditEvents(
       ticketCode: ticketCodeMap.get(log.ticket_id) ?? "",
       sequence: log.sequence_number,
       timestamp: log.created_at,
-      actorLabel: log.actor_id
-        ? (profileMap.get(log.actor_id) ?? "Petugas Instansi")
-        : "Sistem / Pelapor Publik",
+      actorLabel: !log.actor_id
+        ? "Sistem / Pelapor Publik"
+        : canViewPrivate
+          ? (profileMap.get(log.actor_id) ?? "Petugas Instansi")
+          : "Petugas Instansi",
       eventType: log.event_type,
       publicSummary:
         matchedEvent?.public_note ||
         publicNoteFromPayload ||
         getEventTypeLabel(log.event_type),
-      internalNote: staff
+      internalNote: canViewPrivate
         ? (matchedEvent?.internal_note ?? undefined)
         : undefined,
       prevHash: log.prev_hash,
       currentHash: log.current_hash,
       expectedHash,
-      payload: normalizeAuditPayload(payloadObj),
+      payload: normalizeAuditPayload(
+        canViewPrivate ? payloadObj : pickPublicAuditPayload(payloadObj),
+      ),
     };
   });
 }

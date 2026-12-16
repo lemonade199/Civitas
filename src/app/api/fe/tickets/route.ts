@@ -37,7 +37,10 @@ export async function GET(request: Request) {
     .order("created_at", { ascending: false })
     .limit(500);
 
-  if (staff && staff.role === "OFFICER" && staff.agencyId) {
+  if (staff && staff.role !== "ADMIN") {
+    if (!staff.agencyId) {
+      return feJson([], 200, request);
+    }
     query = query.eq("agency_id", staff.agencyId);
   }
 

@@ -13,6 +13,7 @@ const eslintConfig = defineConfig([
     "qa-artifacts/**",
     "fe-civitas/**",
     "mockup/**",
+    "public/fe/**",
   ]),
 ]);
 

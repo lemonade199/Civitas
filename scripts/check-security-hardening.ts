@@ -918,4 +918,34 @@ assert.ok(evidenceCapSql.includes("ticket_evidence_file_size_cap_check"));
 assert.ok(evidenceCapSql.includes("4194304"));
 assert.ok(evidenceCapSql.includes("INACTIVE_AGENCY"));
 
+// /api/fe per-ticket agency scoping & public audit redaction
+const feAdapterSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/lib/server/fe-adapter.ts"),
+  "utf8",
+);
+assert.ok(feAdapterSrc.includes("export function canStaffViewTicketPrivateData("));
+assert.ok(feAdapterSrc.includes("export function pickPublicAuditPayload("));
+assert.ok(feAdapterSrc.includes("authorizedTicketIds"));
+assert.ok(feAdapterSrc.includes("pickPublicAuditPayload(payloadObj)"));
+
+const feTicketsRouteSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/fe/tickets/route.ts"),
+  "utf8",
+);
+assert.ok(feTicketsRouteSrc.includes("if (!staff.agencyId)"));
+assert.ok(feTicketsRouteSrc.includes("return feJson([], 200, request)"));
+
+const feAuditEventsRouteSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/fe/audit-events/route.ts"),
+  "utf8",
+);
+assert.ok(feAuditEventsRouteSrc.includes("allowedTicketIds"));
+assert.ok(feAuditEventsRouteSrc.includes("agencyMap"));
+
+const feTrackRouteSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/fe/tickets/track/[code]/route.ts"),
+  "utf8",
+);
+assert.ok(feTrackRouteSrc.includes("ticketRow.agency_id"));
+
 console.log("Security hardening checks passed.");

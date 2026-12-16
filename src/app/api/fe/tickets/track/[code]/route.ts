@@ -48,10 +48,12 @@ export async function GET(
 
   const [ticket] = await hydrateFeTickets([ticketRow], staff);
   const codeMap = new Map([[ticketRow.id, ticketRow.tracking_code]]);
+  const agencyMap = new Map([[ticketRow.id, ticketRow.agency_id]]);
   const auditEvents = await hydrateFeAuditEvents(
     (auditRows ?? []) as AuditLog[],
     codeMap,
     staff,
+    agencyMap,
   );
 
   return feJson({ ticket, auditEvents }, 200, request);
