@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { sanitizeRedirectPath } from "@/lib/auth/rbac";
 import { buildLoginEmailRateLimitKey } from "@/lib/server/rate-limit";
+import { verifyRecaptchaToken } from "@/lib/server/recaptcha";
 import {
   checkDistributedRateLimitByKey,
   checkDistributedRateLimitFromHeaders,
@@ -23,6 +24,7 @@ export async function loginAction(
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const nextRaw = String(formData.get("next") ?? "");
+  const captchaToken = String(formData.get("captchaToken") ?? "");
 
   if (!email.includes("@") || !email.includes(".") || password.length < 6) {
     return { error: "Masukkan email instansi yang valid dan password minimal 6 karakter." };
@@ -47,6 +49,11 @@ export async function loginAction(
     return {
       error: "Terlalu banyak percobaan login. Coba lagi dalam beberapa saat.",
     };
+  }
+
+  const captcha = await verifyRecaptchaToken(captchaToken);
+  if (!captcha.ok) {
+    return { error: captcha.error };
   }
 
   const supabase = await createClient();

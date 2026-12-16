@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentStaff } from "@/lib/auth/session";
 import { sanitizeRedirectPath } from "@/lib/auth/rbac";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { getRecaptchaSiteKey, isRecaptchaConfigured } from "@/lib/server/recaptcha";
 import { LoginForm } from "./login-form";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
       nextPath={next ?? ""}
       initialErrorCode={error ?? null}
       supabaseConfigured={isSupabaseConfigured()}
+      recaptchaSiteKey={isRecaptchaConfigured() ? getRecaptchaSiteKey() : ""}
     />
   );
 }

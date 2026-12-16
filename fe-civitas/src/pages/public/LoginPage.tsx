@@ -15,7 +15,10 @@ import {
 } from "lucide-react";
 import { CivitasLogo } from "../../components/CivitasLogo";
 import { useCivitas } from "../../context/CivitasContext";
+import { authApi } from "../../services/civitasApi";
+import { isRemoteApiEnabled } from "../../services/apiClient";
 import { DEFAULT_INITIAL_STAFF_PASSWORD } from "../../services/authService";
+import { RecaptchaWidget } from "../../components/RecaptchaWidget";
 
 const INK = {
   black: "#05080F",
@@ -407,6 +410,28 @@ export function LoginPage({
   const [showStaffDirectory, setShowStaffDirectory] = useState(false);
   const submitBtnRef = useRef<HTMLButtonElement>(null);
 
+  const [recaptchaSiteKey, setRecaptchaSiteKey] = useState<string>(
+    () => (import.meta.env.VITE_RECAPTCHA_SITE_KEY as string | undefined)?.trim() || "",
+  );
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+
+  useEffect(() => {
+    if (!isRemoteApiEnabled()) return;
+    let active = true;
+    authApi
+      .getCaptchaConfig()
+      .then((cfg) => {
+        if (active && cfg.enabled && cfg.siteKey) {
+          setRecaptchaSiteKey(cfg.siteKey);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
   const [resetError, setResetError] = useState<string | null>(null);
@@ -431,14 +456,30 @@ export function LoginPage({
     e.preventDefault();
     setEmailTouched(true);
     setError(null);
+
+    if (recaptchaSiteKey && !captchaToken) {
+      setError("Harap selesaikan verifikasi reCAPTCHA terlebih dahulu.");
+      setErrorCount((c) => c + 1);
+      return;
+    }
+
     setLoading(true);
 
-    const result = await authenticateAsync(email, password, rememberMe);
+    const result = await authenticateAsync(
+      email,
+      password,
+      rememberMe,
+      captchaToken || undefined,
+    );
     setLoading(false);
 
     if (!result.ok) {
       setError(result.error);
       setErrorCount((c) => c + 1);
+      if (recaptchaSiteKey) {
+        setCaptchaToken("");
+        setCaptchaResetKey((k) => k + 1);
+      }
       return;
     }
 
@@ -704,10 +745,24 @@ export function LoginPage({
                 </button>
               </div>
 
+              {recaptchaSiteKey && (
+                <div className="pt-1">
+                  <RecaptchaWidget
+                    siteKey={recaptchaSiteKey}
+                    onVerify={(token) => {
+                      setCaptchaToken(token);
+                      if (error) setError(null);
+                    }}
+                    onExpire={() => setCaptchaToken("")}
+                    resetKey={captchaResetKey}
+                  />
+                </div>
+              )}
+
               <button
                 ref={submitBtnRef}
                 type="submit"
-                disabled={loading}
+                disabled={loading || (Boolean(recaptchaSiteKey) && !captchaToken)}
                 className="login-submit inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#FCA311] text-sm font-bold tracking-wide text-[#14213D] hover:bg-[#14213D] hover:text-white active:scale-[0.99] disabled:opacity-70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14213D] focus-visible:ring-offset-2"
               >
                 {loading ? (

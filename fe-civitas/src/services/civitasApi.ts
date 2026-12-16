@@ -44,10 +44,16 @@ export interface CreateTicketRequest {
 }
 
 export const authApi = {
-  login(email: string, password: string) {
+  getCaptchaConfig() {
+    return apiRequest<{ enabled: boolean; siteKey: string }>(
+      "/auth/captcha-config",
+      { method: "GET" },
+    );
+  },
+  login(email: string, password: string, captchaToken?: string) {
     return apiRequest<RemoteLoginResponse>("/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, captchaToken }),
     });
   },
   me(token: string) {

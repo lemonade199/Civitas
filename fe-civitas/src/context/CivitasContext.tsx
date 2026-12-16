@@ -106,6 +106,7 @@ interface CivitasContextValue {
     email: string,
     password: string,
     rememberMe?: boolean,
+    captchaToken?: string,
   ) => Promise<AuthActionResult>;
   requestPasswordReset: (email: string) => AuthActionResult;
   updateOwnProfile: (input: { name: string; title: string }) => boolean;
@@ -549,12 +550,17 @@ export function CivitasProvider({ children }: { children: React.ReactNode }) {
     email: string,
     password: string,
     rememberMe = true,
+    captchaToken?: string,
   ): Promise<AuthActionResult> => {
     if (!isRemoteApiEnabled()) {
       return authenticate(email, password, rememberMe);
     }
     try {
-      const res = await authApi.login(email.trim().toLowerCase(), password);
+      const res = await authApi.login(
+        email.trim().toLowerCase(),
+        password,
+        captchaToken,
+      );
       const issuedAt = new Date().toISOString();
       const ttlMs = rememberMe ? 7 * 24 * 60 * 60 * 1000 : 8 * 60 * 60 * 1000;
       const session: AuthSession = {

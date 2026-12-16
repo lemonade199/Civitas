@@ -1007,4 +1007,19 @@ assert.ok(feUserToggleSrc.includes("admin_revoke_user_sessions"));
 assert.ok(feLoginSrc.includes("buildLoginEmailRateLimitKey"));
 assert.ok(feLoginSrc.includes("checkDistributedRateLimitByKey"));
 
+// Google reCAPTCHA v2 server-side enforcement & CSP
+const recaptchaSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/lib/server/recaptcha.ts"),
+  "utf8",
+);
+assert.ok(recaptchaSrc.includes("https://www.google.com/recaptcha/api/siteverify"));
+assert.ok(feLoginSrc.includes("verifyRecaptchaToken("));
+
+const loginActionsSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/login/actions.ts"),
+  "utf8",
+);
+assert.ok(loginActionsSrc.includes("verifyRecaptchaToken("));
+assert.ok(nextConfigSrc.includes("https://www.google.com/recaptcha/"));
+
 console.log("Security hardening checks passed.");

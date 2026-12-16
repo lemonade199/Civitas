@@ -23,11 +23,13 @@ import {
   LogIn,
 } from "lucide-react";
 import { CivitasLogo } from "@/components/shared/civitas-logo";
+import { RecaptchaWidget } from "@/components/shared/recaptcha-widget";
 
 interface LoginFormProps {
   nextPath: string;
   initialErrorCode: string | null;
   supabaseConfigured: boolean;
+  recaptchaSiteKey?: string;
 }
 
 const URL_ERROR_MESSAGES: Record<string, string> = {
@@ -44,6 +46,7 @@ export function LoginForm({
   nextPath,
   initialErrorCode,
   supabaseConfigured,
+  recaptchaSiteKey = "",
 }: LoginFormProps) {
   const [state, formAction, isPending] = useActionState(
     loginAction,
@@ -53,6 +56,8 @@ export function LoginForm({
   const [email, setEmail] = useState("");
   const [emailTouched, setEmailTouched] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [submitAttempt, setSubmitAttempt] = useState(0);
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const showEmailHint = emailTouched && email.trim().length > 0 && !isEmailValid;
@@ -109,8 +114,15 @@ export function LoginForm({
             </div>
           )}
 
-          <form action={formAction} className="space-y-4">
+          <form
+            action={formAction}
+            onSubmit={() => setSubmitAttempt((c) => c + 1)}
+            className="space-y-4"
+          >
             <input type="hidden" name="next" value={nextPath} />
+            {recaptchaSiteKey && (
+              <input type="hidden" name="captchaToken" value={captchaToken} />
+            )}
 
             <div>
               <label
@@ -194,7 +206,22 @@ export function LoginForm({
               )}
             </div>
 
-            <Button type="submit" className="w-full active:scale-[0.99] transition-transform" disabled={isPending}>
+            {recaptchaSiteKey && (
+              <div className="pt-1">
+                <RecaptchaWidget
+                  siteKey={recaptchaSiteKey}
+                  onVerify={(token) => setCaptchaToken(token)}
+                  onExpire={() => setCaptchaToken("")}
+                  resetKey={state.error ? submitAttempt : 0}
+                />
+              </div>
+            )}
+
+            <Button
+              type="submit"
+              className="w-full active:scale-[0.99] transition-transform"
+              disabled={isPending || (Boolean(recaptchaSiteKey) && !captchaToken)}
+            >
               {isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (

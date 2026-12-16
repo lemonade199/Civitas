@@ -31,8 +31,8 @@ const supabaseConfig = resolveSupabaseConfig();
 
 const scriptSrc =
   process.env.NODE_ENV === "production"
-    ? "script-src 'self' 'unsafe-inline'"
-    : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+    ? "script-src 'self' 'unsafe-inline' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/"
+    : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/";
 
 const cspHeader = [
   "default-src 'self'",
@@ -40,7 +40,8 @@ const cspHeader = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   `img-src 'self' blob: data: ${supabaseConfig.origin}`,
   "font-src 'self' data: https://fonts.gstatic.com",
-  `connect-src 'self' ${supabaseConfig.origin}`,
+  `connect-src 'self' ${supabaseConfig.origin} https://www.google.com/recaptcha/`,
+  "frame-src 'self' https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
   "object-src 'none'",
   "frame-ancestors 'none'",
   "base-uri 'self'",

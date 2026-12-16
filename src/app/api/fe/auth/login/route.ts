@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabasePublicEnv, isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { buildLoginEmailRateLimitKey } from "@/lib/server/rate-limit";
+import { verifyRecaptchaToken } from "@/lib/server/recaptcha";
 import {
   checkDistributedRateLimit,
   checkDistributedRateLimitByKey,
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: { email?: string; password?: string };
+  let body: { email?: string; password?: string; captchaToken?: string };
   try {
     body = await request.json();
   } catch {
@@ -52,6 +53,11 @@ export async function POST(request: Request) {
       "RATE_LIMITED",
       request,
     );
+  }
+
+  const captcha = await verifyRecaptchaToken(body.captchaToken);
+  if (!captcha.ok) {
+    return feError(captcha.error, 400, "CAPTCHA_FAILED", request);
   }
 
   const { url, anonKey } = getSupabasePublicEnv();
