@@ -15,8 +15,7 @@ import {
 } from "lucide-react";
 import { CivitasLogo } from "../../components/CivitasLogo";
 import { useCivitas } from "../../context/CivitasContext";
-import { authApi } from "../../services/civitasApi";
-import { isRemoteApiEnabled } from "../../services/apiClient";
+import { API_BASE_URL } from "../../services/apiClient";
 import { DEFAULT_INITIAL_STAFF_PASSWORD } from "../../services/authService";
 import { RecaptchaWidget } from "../../components/RecaptchaWidget";
 
@@ -417,12 +416,12 @@ export function LoginPage({
   const [captchaResetKey, setCaptchaResetKey] = useState(0);
 
   useEffect(() => {
-    if (!isRemoteApiEnabled()) return;
     let active = true;
-    authApi
-      .getCaptchaConfig()
-      .then((cfg) => {
-        if (active && cfg.enabled && cfg.siteKey) {
+    const endpoint = `${API_BASE_URL || "/api/fe"}/auth/captcha-config`;
+    fetch(endpoint)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((cfg: { enabled?: boolean; siteKey?: string } | null) => {
+        if (active && cfg?.enabled && cfg.siteKey) {
           setRecaptchaSiteKey(cfg.siteKey);
         }
       })
