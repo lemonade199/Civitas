@@ -201,6 +201,11 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
+      <div
+        key={pathname}
+        aria-hidden="true"
+        className="cv-route-bar fixed inset-x-0 top-0 z-50 h-[2.5px] pointer-events-none"
+      />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:shadow-lg"
@@ -385,7 +390,9 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
             id="main-content"
             className={pathname === "/" || isLoginPage ? "flex-1" : "flex-1 pt-20"}
           >
-            {children}
+            <div key={pathname} className="cv-page-enter">
+              {children}
+            </div>
           </main>
         </>
       ) : (
@@ -525,7 +532,9 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
               id="main-content"
               className="flex-1 p-4 sm:p-6 overflow-x-hidden"
             >
-              {children}
+              <div key={pathname} className="cv-page-enter">
+                {children}
+              </div>
             </main>
           </div>
         </div>

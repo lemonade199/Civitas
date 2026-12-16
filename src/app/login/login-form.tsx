@@ -12,7 +12,16 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { AlertCircle, ArrowLeft, Eye, EyeOff, Info, Loader2, LogIn } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Info,
+  Loader2,
+  LogIn,
+} from "lucide-react";
 import { CivitasLogo } from "@/components/shared/civitas-logo";
 
 interface LoginFormProps {
@@ -41,6 +50,12 @@ export function LoginForm({
     INITIAL_STATE,
   );
   const [showPass, setShowPass] = useState(false);
+  const [email, setEmail] = useState("");
+  const [emailTouched, setEmailTouched] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
+
+  const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const showEmailHint = emailTouched && email.trim().length > 0 && !isEmailValid;
 
   const errorMessage =
     state.error ??
@@ -87,7 +102,7 @@ export function LoginForm({
           {errorMessage && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+              className="cv-shake flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{errorMessage}</span>
@@ -104,15 +119,32 @@ export function LoginForm({
               >
                 Email Instansi
               </label>
-              <Input
-                id="login-email"
-                name="email"
-                type="email"
-                required
-                autoFocus
-                autoComplete="email"
-                placeholder="petugas@civitas.go.id"
-              />
+              <div className="relative">
+                <Input
+                  id="login-email"
+                  name="email"
+                  type="email"
+                  required
+                  autoFocus
+                  autoComplete="email"
+                  value={email}
+                  onBlur={() => setEmailTouched(true)}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="petugas@civitas.go.id"
+                  className={isEmailValid ? "pr-9" : showEmailHint ? "border-destructive pr-9" : ""}
+                />
+                {isEmailValid && (
+                  <CheckCircle2
+                    className="pointer-events-none absolute right-2.5 top-2.5 h-4 w-4 text-emerald-600"
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+              {showEmailHint && (
+                <p className="mt-1 text-[11px] font-medium text-destructive">
+                  Format email belum valid (contoh: petugas@civitas.go.id)
+                </p>
+              )}
             </div>
 
             <div>
@@ -130,6 +162,13 @@ export function LoginForm({
                   required
                   minLength={6}
                   autoComplete="current-password"
+                  onKeyUp={(e) =>
+                    setCapsLockOn(Boolean(e.getModifierState?.("CapsLock")))
+                  }
+                  onKeyDown={(e) =>
+                    setCapsLockOn(Boolean(e.getModifierState?.("CapsLock")))
+                  }
+                  onBlur={() => setCapsLockOn(false)}
                   placeholder="Minimal 6 karakter"
                   className="pr-10"
                 />
@@ -148,9 +187,14 @@ export function LoginForm({
                   )}
                 </button>
               </div>
+              {capsLockOn && (
+                <p className="mt-1.5 inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                  Caps Lock aktif
+                </p>
+              )}
             </div>
 
-            <Button type="submit" className="w-full" disabled={isPending}>
+            <Button type="submit" className="w-full active:scale-[0.99] transition-transform" disabled={isPending}>
               {isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (

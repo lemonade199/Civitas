@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Eye,
@@ -400,16 +401,35 @@ export function LoginPage({
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCount, setErrorCount] = useState(0);
+  const [emailTouched, setEmailTouched] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
   const [showStaffDirectory, setShowStaffDirectory] = useState(false);
+  const submitBtnRef = useRef<HTMLButtonElement>(null);
 
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
   const [resetError, setResetError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!forgotOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setForgotOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [forgotOpen]);
+
+  const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const showEmailHint = emailTouched && email.trim().length > 0 && !isEmailValid;
+
   const activeAccounts = users.filter((u) => u.isActive);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setEmailTouched(true);
     setError(null);
     setLoading(true);
 
@@ -418,6 +438,7 @@ export function LoginPage({
 
     if (!result.ok) {
       setError(result.error);
+      setErrorCount((c) => c + 1);
       return;
     }
 
@@ -559,8 +580,9 @@ export function LoginPage({
 
             {error && (
               <div
+                key={errorCount}
                 role="alert"
-                className="mt-5 flex items-center gap-2.5 rounded-xl border-l-4 border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-xs font-semibold text-[#991B1B]"
+                className="cv-shake mt-5 flex items-center gap-2.5 rounded-xl border-l-4 border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-xs font-semibold text-[#991B1B]"
               >
                 <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{error}</span>
@@ -575,20 +597,38 @@ export function LoginPage({
                 >
                   Email
                 </label>
-                <input
-                  id="l-email"
-                  type="email"
-                  required
-                  autoFocus
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (error) setError(null);
-                  }}
-                  placeholder="nama@civitas.go.id"
-                  className="mt-1.5 h-11 w-full rounded-xl border border-[#E5E5E5] bg-[#E5E5E5]/45 px-4 text-sm text-[#14213D] placeholder:text-[#14213D]/55 focus:border-[#14213D] focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#14213D]/70"
-                />
+                <div className="relative mt-1.5">
+                  <input
+                    id="l-email"
+                    type="email"
+                    required
+                    autoFocus
+                    autoComplete="email"
+                    value={email}
+                    onBlur={() => setEmailTouched(true)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="nama@civitas.go.id"
+                    className={`h-11 w-full rounded-xl border bg-[#E5E5E5]/45 pl-4 pr-10 text-sm text-[#14213D] placeholder:text-[#14213D]/55 focus:bg-white focus:outline-none focus-visible:ring-2 ${
+                      showEmailHint
+                        ? "border-[#DC2626] focus:border-[#DC2626] focus-visible:ring-[#DC2626]/40"
+                        : "border-[#E5E5E5] focus:border-[#14213D] focus-visible:ring-[#14213D]/70"
+                    }`}
+                  />
+                  {isEmailValid && (
+                    <CheckCircle2
+                      className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-600"
+                      aria-hidden="true"
+                    />
+                  )}
+                </div>
+                {showEmailHint && (
+                  <p className="mt-1 text-[11px] font-medium text-[#DC2626]">
+                    Format email belum valid (contoh: nama@civitas.go.id)
+                  </p>
+                )}
               </div>
 
               <div>
@@ -605,6 +645,13 @@ export function LoginPage({
                     required
                     autoComplete="current-password"
                     value={password}
+                    onKeyUp={(e) =>
+                      setCapsLockOn(Boolean(e.getModifierState?.("CapsLock")))
+                    }
+                    onKeyDown={(e) =>
+                      setCapsLockOn(Boolean(e.getModifierState?.("CapsLock")))
+                    }
+                    onBlur={() => setCapsLockOn(false)}
                     onChange={(e) => {
                       setPassword(e.target.value);
                       if (error) setError(null);
@@ -627,6 +674,11 @@ export function LoginPage({
                     )}
                   </button>
                 </div>
+                {capsLockOn && (
+                  <p className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                    Caps Lock aktif
+                  </p>
+                )}
               </div>
 
               <div className="flex items-center justify-between gap-3 text-xs">
@@ -653,9 +705,10 @@ export function LoginPage({
               </div>
 
               <button
+                ref={submitBtnRef}
                 type="submit"
                 disabled={loading}
-                className="login-submit inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#FCA311] text-sm font-bold tracking-wide text-[#14213D] hover:bg-[#14213D] hover:text-white disabled:opacity-70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14213D] focus-visible:ring-offset-2"
+                className="login-submit inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#FCA311] text-sm font-bold tracking-wide text-[#14213D] hover:bg-[#14213D] hover:text-white active:scale-[0.99] disabled:opacity-70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14213D] focus-visible:ring-offset-2"
               >
                 {loading ? (
                   <>
@@ -709,7 +762,10 @@ export function LoginPage({
                           onClick={() => {
                             setEmail(u.email);
                             setPassword(DEFAULT_INITIAL_STAFF_PASSWORD);
+                            setEmailTouched(false);
                             setError(null);
+                            setShowStaffDirectory(false);
+                            submitBtnRef.current?.focus();
                           }}
                           className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#E5E5E5] bg-white px-3 py-2 text-left hover:border-[#14213D] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14213D]/70"
                         >
@@ -761,11 +817,13 @@ export function LoginPage({
           role="dialog"
           aria-modal="true"
           aria-label="Pemulihan password staf"
+          onClick={() => setForgotOpen(false)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#14213D]/60 p-4 backdrop-blur-xs"
         >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleResetPasswordSubmit}
-            className="w-full max-w-md space-y-4 rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-xl"
+            className="cv-page-enter w-full max-w-md space-y-4 rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div>

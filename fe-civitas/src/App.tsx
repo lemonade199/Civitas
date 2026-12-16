@@ -256,6 +256,11 @@ function CivitasAppShell() {
 
   return (
     <div className="min-h-screen bg-[#F6F8FC] text-[#010038] flex flex-col">
+      <div
+        key={fullPath}
+        aria-hidden="true"
+        className="cv-route-bar fixed inset-x-0 top-0 z-50 h-[2.5px] pointer-events-none"
+      />
       {isAdminLayout ? (
         <SidebarLayout
           mode="ADMIN"
@@ -263,7 +268,9 @@ function CivitasAppShell() {
           currentQuery={query}
           onNavigate={navigate}
         >
-          {renderPage()}
+          <div key={path} className="cv-page-enter">
+            {renderPage()}
+          </div>
         </SidebarLayout>
       ) : isOfficerLayout ? (
         <SidebarLayout
@@ -272,10 +279,16 @@ function CivitasAppShell() {
           currentQuery={query}
           onNavigate={navigate}
         >
-          {renderPage()}
+          <div key={path} className="cv-page-enter">
+            {renderPage()}
+          </div>
         </SidebarLayout>
       ) : isLoginLayout ? (
-        <main className="flex-1">{renderPage()}</main>
+        <main className="flex-1">
+          <div key={path} className="cv-page-enter">
+            {renderPage()}
+          </div>
+        </main>
       ) : (
         <>
           <Navbar currentPath={path} onNavigate={navigate} />
@@ -286,7 +299,9 @@ function CivitasAppShell() {
                 : "flex-1 pt-20"
             }
           >
-            {renderPage()}
+            <div key={path} className="cv-page-enter">
+              {renderPage()}
+            </div>
           </main>
           <Footer onNavigate={navigate} />
         </>
