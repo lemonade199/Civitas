@@ -1,7 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabasePublicEnv, isSupabaseAdminConfigured } from "@/lib/supabase/env";
-import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
+import { buildLoginEmailRateLimitKey } from "@/lib/server/rate-limit";
+import {
+  checkDistributedRateLimit,
+  checkDistributedRateLimitByKey,
+} from "@/lib/server/rate-limit-distributed";
 import { feError, feJson, feOptions, mapStaffProfile } from "@/lib/server/fe-adapter";
 import type { UserRole } from "@/types/database";
 
@@ -35,6 +39,19 @@ export async function POST(request: Request) {
   const password = body.password ?? "";
   if (!email || !password) {
     return feError("Email dan password wajib diisi.", 400, "VALIDATION_ERROR", request);
+  }
+
+  const emailRate = await checkDistributedRateLimitByKey(
+    buildLoginEmailRateLimitKey(email, request.headers),
+    5,
+  );
+  if (!emailRate.allowed) {
+    return feError(
+      "Terlalu banyak percobaan login. Coba lagi nanti.",
+      429,
+      "RATE_LIMITED",
+      request,
+    );
   }
 
   const { url, anonKey } = getSupabasePublicEnv();

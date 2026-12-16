@@ -29,6 +29,9 @@ export async function PATCH(request: Request) {
   if (name.length < 2 || name.length > 100) {
     return feError("Nama lengkap minimal 2 karakter.", 400, "VALIDATION_ERROR", request);
   }
+  if (title.length > 100) {
+    return feError("Jabatan maksimal 100 karakter.", 400, "VALIDATION_ERROR", request);
+  }
 
   const admin = createAdminClient();
   const { error: profileErr } = await admin

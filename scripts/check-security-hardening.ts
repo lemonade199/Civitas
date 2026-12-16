@@ -996,4 +996,15 @@ assert.ok(feTicketsRouteSrc.includes("fe-tickets-list"));
 assert.ok(feTrackRouteSrc.includes("checkDistributedRateLimit("));
 assert.ok(feTrackRouteSrc.includes("TRACKING_CODE_REGEX"));
 
+// /api/fe Pass-2 LOW hardening: Auth ban/revoke parity & per-email login rate limit
+const feUserToggleSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/fe/users/[id]/toggle/route.ts"),
+  "utf8",
+);
+assert.ok(feUserToggleSrc.includes("admin_update_profile_atomic"));
+assert.ok(feUserToggleSrc.includes("ban_duration"));
+assert.ok(feUserToggleSrc.includes("admin_revoke_user_sessions"));
+assert.ok(feLoginSrc.includes("buildLoginEmailRateLimitKey"));
+assert.ok(feLoginSrc.includes("checkDistributedRateLimitByKey"));
+
 console.log("Security hardening checks passed.");
