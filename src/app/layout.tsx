@@ -10,6 +10,11 @@ export const metadata: Metadata = {
   },
   description:
     "Platform digital untuk menyampaikan laporan permasalahan publik dan memantau proses penanganannya secara transparan.",
+  icons: {
+    icon: "/favicon.png",
+    shortcut: "/favicon.ico",
+    apple: "/favicon.png",
+  },
 };
 
 export default async function RootLayout({
