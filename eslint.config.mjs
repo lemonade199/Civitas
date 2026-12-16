@@ -11,6 +11,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "qa-artifacts/**",
+    "fe-civitas/**",
+    "mockup/**",
   ]),
 ]);
 
