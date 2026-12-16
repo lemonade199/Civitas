@@ -43,7 +43,7 @@ export function Navbar({ currentPath, onNavigate }: NavbarProps) {
           aria-label="CIVITAS — Beranda"
           className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white shadow-xs transition-transform hover:scale-[1.03] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#111318]"
         >
-          <CivitasLogo size={26} />
+          <CivitasLogo size={32} className="rounded-full" />
         </button>
 
         {/* Center Nav Links */}

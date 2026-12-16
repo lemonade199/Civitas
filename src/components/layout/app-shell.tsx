@@ -215,7 +215,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                 aria-label="CIVITAS — Beranda"
                 className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white shadow-xs transition-transform hover:scale-[1.03]"
               >
-                <CivitasLogo size={26} />
+                <CivitasLogo size={32} className="rounded-full" />
               </Link>
 
               <nav
@@ -483,7 +483,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                 >
                   <Menu className="h-5 w-5" />
                 </button>
-                <CivitasLogo size={26} />
+                <CivitasLogo size={32} className="rounded-full" />
                 <span className="font-bold text-primary-deep">
                   CIVITAS {isAdminSidebar ? "ADMIN" : "OFFICER"}
                 </span>
