@@ -208,7 +208,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
       </a>
       {!isSidebarLayout ? (
         <>
-          <header className="sticky top-3 z-40 px-4 sm:px-6 pointer-events-none">
+          <header className="fixed top-3 inset-x-0 z-40 px-4 sm:px-6 pointer-events-none">
             <div className="pointer-events-auto mx-auto flex w-full max-w-5xl items-center justify-between gap-3 rounded-full bg-[#111318]/95 p-1.5 shadow-[0_14px_34px_-6px_rgba(1,0,56,0.32)] ring-1 ring-white/10 backdrop-blur-md">
               <Link
                 href="/"
@@ -378,7 +378,10 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
             )}
           </header>
 
-          <main id="main-content" className="flex-1">
+          <main
+            id="main-content"
+            className={pathname === "/" ? "flex-1" : "flex-1 pt-20"}
+          >
             {children}
           </main>
         </>

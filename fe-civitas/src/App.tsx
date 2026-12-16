@@ -272,7 +272,15 @@ function CivitasAppShell() {
       ) : (
         <>
           <Navbar currentPath={path} onNavigate={navigate} />
-          <main className="flex-1">{renderPage()}</main>
+          <main
+            className={
+              path === "/" || path === "/login" || path === "/alur"
+                ? "flex-1"
+                : "flex-1 pt-20"
+            }
+          >
+            {renderPage()}
+          </main>
           <Footer onNavigate={navigate} />
         </>
       )}

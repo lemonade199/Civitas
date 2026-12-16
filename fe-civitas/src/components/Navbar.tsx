@@ -34,7 +34,7 @@ export function Navbar({ currentPath, onNavigate }: NavbarProps) {
     role === "ADMIN" ? "Portal Admin" : "Portal Petugas";
 
   return (
-    <header className="sticky top-3 z-40 px-4 sm:px-6 pointer-events-none">
+    <header className="fixed top-3 inset-x-0 z-40 px-4 sm:px-6 pointer-events-none">
       <div className="pointer-events-auto mx-auto flex w-full max-w-4xl items-center justify-between gap-3 rounded-full bg-[#111318]/95 p-1.5 shadow-[0_14px_34px_-6px_rgba(1,0,56,0.32)] ring-1 ring-white/10 backdrop-blur-md">
         {/* Brand Circle */}
         <button
