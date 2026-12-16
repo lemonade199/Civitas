@@ -25,7 +25,6 @@ import {
   Home,
   Inbox,
   LayoutDashboard,
-  LogIn,
   LogOut,
   Menu,
   Search,
@@ -37,7 +36,6 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 
 interface NavItem {
   label: string;
@@ -210,23 +208,19 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
       </a>
       {!isSidebarLayout ? (
         <>
-          <header className="border-b bg-card shadow-sm">
-            <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4">
-              <Link href="/" className="flex items-center gap-2.5">
-                <CivitasLogo size={36} />
-                <div>
-                  <span className="block text-base font-bold leading-none tracking-tight text-primary">
-                    CIVITAS
-                  </span>
-                  <span className="block text-[11px] text-muted-foreground">
-                    Civic Integrity & Transparency
-                  </span>
-                </div>
+          <header className="sticky top-3 z-40 px-4 sm:px-6 pointer-events-none">
+            <div className="pointer-events-auto mx-auto flex w-full max-w-5xl items-center justify-between gap-3 rounded-full bg-[#111318]/95 p-1.5 shadow-[0_14px_34px_-6px_rgba(1,0,56,0.32)] ring-1 ring-white/10 backdrop-blur-md">
+              <Link
+                href="/"
+                aria-label="CIVITAS — Beranda"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white shadow-xs transition-transform hover:scale-[1.03]"
+              >
+                <CivitasLogo size={26} />
               </Link>
 
               <nav
                 aria-label="Navigasi utama"
-                className="hidden lg:flex items-center gap-1"
+                className="hidden lg:flex items-center gap-5 px-2"
               >
                 {CITIZEN_NAV.map((item) => {
                   const active =
@@ -239,55 +233,67 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                       href={item.href}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                        "relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-1.5 text-sm font-medium transition-colors",
                         active
-                          ? "bg-primary text-white shadow-sm"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                          ? "text-white font-semibold"
+                          : "text-white/70 hover:text-white",
                       )}
                     >
-                      <item.icon className="h-4 w-4" />
                       {item.label}
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-1/2 -bottom-0.5 h-1 w-1 -translate-x-1/2 rounded-full bg-[#FCA311]"
+                        />
+                      )}
                     </Link>
                   );
                 })}
               </nav>
 
-              <div className="hidden lg:flex items-center gap-2">
+              <div className="hidden lg:flex items-center gap-2 shrink-0">
                 {initialStaff ? (
                   <>
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href={portalHref}>
-                        <LayoutDashboard className="h-4 w-4" />
-                        {initialStaff.role === "ADMIN"
-                          ? "Dashboard Admin"
-                          : "Dashboard Petugas"}
-                      </Link>
-                    </Button>
                     <form action={logoutAction}>
-                      <Button type="submit" variant="ghost" size="sm">
+                      <button
+                        type="submit"
+                        className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
+                      >
                         <LogOut className="h-4 w-4" />
                         Keluar
-                      </Button>
+                      </button>
                     </form>
+                    <Link
+                      href={portalHref}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#111318] shadow-xs transition-colors hover:bg-[#EEF2F9] whitespace-nowrap"
+                    >
+                      <LayoutDashboard className="h-4 w-4" />
+                      {initialStaff.role === "ADMIN"
+                        ? "Dashboard Admin"
+                        : "Dashboard Petugas"}
+                    </Link>
                   </>
                 ) : (
                   <>
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href="/login">
-                        <LogIn className="h-4 w-4" />
-                        Login Staf
-                      </Link>
-                    </Button>
-                    <Button size="sm" asChild>
-                      <Link href="/report">Buat Laporan</Link>
-                    </Button>
+                    <Link
+                      href="/login"
+                      className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-white whitespace-nowrap"
+                    >
+                      Login Staf
+                    </Link>
+                    <Link
+                      href="/report"
+                      className="inline-flex items-center justify-center rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#111318] shadow-xs transition-colors hover:bg-[#EEF2F9] whitespace-nowrap"
+                    >
+                      Buat Laporan
+                    </Link>
                   </>
                 )}
               </div>
 
               <button
                 type="button"
-                className="lg:hidden rounded-md p-2 text-foreground hover:bg-muted cursor-pointer"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 lg:hidden cursor-pointer"
                 onClick={() => setMobileOpen((v) => !v)}
                 aria-label="Toggle menu"
                 aria-expanded={mobileOpen}
@@ -303,7 +309,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
             {mobileOpen && (
               <nav
                 aria-label="Navigasi utama mobile"
-                className="border-t bg-card px-4 py-3 lg:hidden space-y-1"
+                className="pointer-events-auto mx-auto mt-2 w-full max-w-5xl rounded-2xl bg-[#111318]/95 p-3 shadow-xl ring-1 ring-white/10 backdrop-blur-md lg:hidden space-y-1"
               >
                 {CITIZEN_NAV.map((item) => {
                   const active =
@@ -317,10 +323,10 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                       aria-current={active ? "page" : undefined}
                       onClick={() => setMobileOpen(false)}
                       className={cn(
-                        "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                        "flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
                         active
-                          ? "bg-primary text-white"
-                          : "hover:bg-muted",
+                          ? "bg-white/12 text-white font-semibold"
+                          : "text-white/75 hover:bg-white/8 hover:text-white",
                       )}
                     >
                       <item.icon className="h-4 w-4" />
@@ -328,58 +334,43 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                     </Link>
                   );
                 })}
-                <div className="pt-2 flex gap-2">
+                <div className="pt-2 flex gap-2 border-t border-white/10">
                   {initialStaff ? (
                     <>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        asChild
+                      <Link
+                        href={portalHref}
+                        onClick={() => setMobileOpen(false)}
+                        className="flex flex-1 min-h-[42px] items-center justify-center rounded-full bg-white px-4 text-sm font-semibold text-[#111318]"
                       >
-                        <Link
-                          href={portalHref}
-                          onClick={() => setMobileOpen(false)}
-                        >
-                          {initialStaff.role === "ADMIN"
-                            ? "Dashboard Admin"
-                            : "Dashboard Petugas"}
-                        </Link>
-                      </Button>
+                        {initialStaff.role === "ADMIN"
+                          ? "Dashboard Admin"
+                          : "Dashboard Petugas"}
+                      </Link>
                       <form action={logoutAction} className="flex-1">
-                        <Button
+                        <button
                           type="submit"
-                          variant="ghost"
-                          size="sm"
-                          className="w-full"
+                          className="flex w-full min-h-[42px] items-center justify-center rounded-full border border-white/20 text-sm font-semibold text-white hover:bg-white/10 cursor-pointer"
                         >
                           Keluar
-                        </Button>
+                        </button>
                       </form>
                     </>
                   ) : (
                     <>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        asChild
+                      <Link
+                        href="/login"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex flex-1 min-h-[42px] items-center justify-center rounded-full border border-white/20 text-sm font-semibold text-white hover:bg-white/10"
                       >
-                        <Link
-                          href="/login"
-                          onClick={() => setMobileOpen(false)}
-                        >
-                          Login Staf
-                        </Link>
-                      </Button>
-                      <Button size="sm" className="flex-1" asChild>
-                        <Link
-                          href="/report"
-                          onClick={() => setMobileOpen(false)}
-                        >
-                          Buat Laporan
-                        </Link>
-                      </Button>
+                        Login Staf
+                      </Link>
+                      <Link
+                        href="/report"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex flex-1 min-h-[42px] items-center justify-center rounded-full bg-white text-sm font-semibold text-[#111318]"
+                      >
+                        Buat Laporan
+                      </Link>
                     </>
                   )}
                 </div>
