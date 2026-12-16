@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
+import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
 import {
   feError,
   feJson,
@@ -8,6 +9,7 @@ import {
   hydrateFeAuditEvents,
   hydrateFeTickets,
 } from "@/lib/server/fe-adapter";
+import { TRACKING_CODE_REGEX } from "@/lib/validations/report";
 import type { AuditLog, Ticket } from "@/types/database";
 
 export function OPTIONS(request: Request) {
@@ -22,10 +24,25 @@ export async function GET(
     return feError("Backend belum dikonfigurasi.", 503, "UNCONFIGURED", request);
   }
 
+  const rate = await checkDistributedRateLimit("fe-track", request, 30);
+  if (!rate.allowed) {
+    return feError(
+      "Terlalu banyak permintaan pelacakan. Coba lagi sebentar.",
+      429,
+      "RATE_LIMITED",
+      request,
+    );
+  }
+
   const { code } = await context.params;
-  const normalizedCode = decodeURIComponent(code).trim().toUpperCase();
-  if (!normalizedCode) {
+  let normalizedCode = "";
+  try {
+    normalizedCode = decodeURIComponent(code).trim().toUpperCase();
+  } catch {
     return feError("Kode tracking tidak valid.", 400, "INVALID_CODE", request);
+  }
+  if (!normalizedCode || !TRACKING_CODE_REGEX.test(normalizedCode)) {
+    return feError("Format kode tracking tidak valid.", 400, "INVALID_CODE", request);
   }
 
   const admin = createAdminClient();

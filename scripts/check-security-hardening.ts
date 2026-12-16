@@ -989,4 +989,11 @@ assert.ok(feAdapterSrc.includes("getAllowedOrigins("));
 assert.equal(feAdapterSrc.includes("Access-Control-Allow-Credentials"), false);
 assert.ok(nextConfigSrc.includes("/api/fe/:path*"));
 
+// /api/fe Pass-2 MEDIUM hardening: rate-limit public GET routes & bound audit-events query
+assert.ok(feAuditEventsRouteSrc.includes("checkDistributedRateLimit("));
+assert.ok(feAuditEventsRouteSrc.includes('.in("id", uniqueTicketIds)'));
+assert.ok(feTicketsRouteSrc.includes("fe-tickets-list"));
+assert.ok(feTrackRouteSrc.includes("checkDistributedRateLimit("));
+assert.ok(feTrackRouteSrc.includes("TRACKING_CODE_REGEX"));
+
 console.log("Security hardening checks passed.");

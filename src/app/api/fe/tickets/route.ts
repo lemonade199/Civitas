@@ -30,6 +30,16 @@ export async function GET(request: Request) {
     return feError("Backend belum dikonfigurasi.", 503, "UNCONFIGURED", request);
   }
 
+  const rate = await checkDistributedRateLimit("fe-tickets-list", request, 30);
+  if (!rate.allowed) {
+    return feError(
+      "Terlalu banyak permintaan daftar tiket. Coba lagi sebentar.",
+      429,
+      "RATE_LIMITED",
+      request,
+    );
+  }
+
   const staff = await getBearerStaff(request);
   const admin = createAdminClient();
 
