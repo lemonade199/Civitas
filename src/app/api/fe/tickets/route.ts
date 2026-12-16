@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { GENESIS_HASH, computeAuditHash } from "@/lib/server/audit";
 import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
+import { verifyRecaptchaToken } from "@/lib/server/recaptcha";
 import { getRuntimeSettings } from "@/lib/server/settings";
 import {
   classifyReport,
@@ -80,6 +81,7 @@ export async function POST(request: Request) {
     reporterName?: string;
     reporterContact?: string;
     isAnonymous?: boolean;
+    captchaToken?: string;
     files?: Array<{ name: string; sizeKb: number; type: string; previewUrl?: string }>;
   };
   try {
@@ -131,6 +133,11 @@ export async function POST(request: Request) {
       "RATE_LIMITED",
       request,
     );
+  }
+
+  const captcha = await verifyRecaptchaToken(body.captchaToken);
+  if (!captcha.ok) {
+    return feError(captcha.error, 400, "CAPTCHA_FAILED", request);
   }
 
   const ticketId = randomUUID();

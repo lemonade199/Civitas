@@ -49,6 +49,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { RecaptchaWidget } from "@/components/shared/recaptcha-widget";
 
 interface PreviewItem {
   id: string;
@@ -90,8 +91,10 @@ export interface SubmittedReportSummary {
 
 export function ReportForm({
   supabaseConfigured,
+  recaptchaSiteKey = "",
 }: {
   supabaseConfigured: boolean;
+  recaptchaSiteKey?: string;
 }) {
   const router = useRouter();
   const {
@@ -128,6 +131,8 @@ export function ReportForm({
   const [evidenceItems, setEvidenceItems] = useState<PreviewItem[]>([]);
   const evidenceRef = useRef<PreviewItem[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const [triagePreview, setTriagePreview] =
     useState<PublicTriagePreview | null>(null);
   const [triageLoading, setTriageLoading] = useState(false);
@@ -380,6 +385,9 @@ export function ReportForm({
       for (const item of evidenceItems) {
         body.append("files", item.file);
       }
+      if (captchaToken) {
+        body.set("captchaToken", captchaToken);
+      }
 
       const fingerprint = JSON.stringify({
         values: pendingValues,
@@ -438,6 +446,10 @@ export function ReportForm({
         setPendingValues(null);
         setSubmitting(false);
         submittingRef.current = false;
+        if (recaptchaSiteKey) {
+          setCaptchaToken("");
+          setCaptchaResetKey((k) => k + 1);
+        }
         return;
       }
 
@@ -1036,7 +1048,15 @@ export function ReportForm({
 
       <Dialog
         open={Boolean(pendingValues)}
-        onOpenChange={(open) => !open && !submitting && setPendingValues(null)}
+        onOpenChange={(open) => {
+          if (!open && !submitting) {
+            setPendingValues(null);
+            if (recaptchaSiteKey) {
+              setCaptchaToken("");
+              setCaptchaResetKey((k) => k + 1);
+            }
+          }
+        }}
       >
         <DialogContent hideCloseButton={submitting}>
           <DialogHeader>
@@ -1066,11 +1086,27 @@ export function ReportForm({
                   "Tanpa Nama"}
             </p>
           </div>
+          {recaptchaSiteKey && (
+            <div className="pt-1">
+              <RecaptchaWidget
+                siteKey={recaptchaSiteKey}
+                onVerify={(token) => setCaptchaToken(token)}
+                onExpire={() => setCaptchaToken("")}
+                resetKey={captchaResetKey}
+              />
+            </div>
+          )}
           <DialogFooter>
             <Button
               type="button"
               variant="outline"
-              onClick={() => setPendingValues(null)}
+              onClick={() => {
+                setPendingValues(null);
+                if (recaptchaSiteKey) {
+                  setCaptchaToken("");
+                  setCaptchaResetKey((k) => k + 1);
+                }
+              }}
               disabled={submitting}
             >
               Periksa Lagi
@@ -1078,7 +1114,9 @@ export function ReportForm({
             <Button
               type="button"
               onClick={handleConfirmSubmit}
-              disabled={submitting}
+              disabled={
+                submitting || (Boolean(recaptchaSiteKey) && !captchaToken)
+              }
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
               Ya, Kirim Laporan

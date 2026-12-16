@@ -35,6 +35,7 @@ export interface CreateTicketRequest {
   reporterName?: string;
   reporterContact?: string;
   isAnonymous: boolean;
+  captchaToken?: string;
   files: Array<{
     name: string;
     sizeKb: number;

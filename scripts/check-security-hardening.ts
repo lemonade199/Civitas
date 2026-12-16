@@ -1022,4 +1022,11 @@ const loginActionsSrc = fs.readFileSync(
 assert.ok(loginActionsSrc.includes("verifyRecaptchaToken("));
 assert.ok(nextConfigSrc.includes("https://www.google.com/recaptcha/"));
 
+const coreReportsSrc = fs.readFileSync(
+  path.join(process.cwd(), "src/app/api/reports/route.ts"),
+  "utf8",
+);
+assert.ok(coreReportsSrc.includes("verifyRecaptchaToken("));
+assert.ok(feTicketsRouteSrc.includes("verifyRecaptchaToken("));
+
 console.log("Security hardening checks passed.");

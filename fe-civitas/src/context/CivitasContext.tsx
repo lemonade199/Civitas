@@ -65,6 +65,7 @@ export interface SubmitReportInput {
   reporterName: string;
   reporterContact: string;
   isAnonymous: boolean;
+  captchaToken?: string;
   files: Array<{ name: string; sizeKb: number; type: string; previewUrl?: string }>;
 }
 
@@ -840,6 +841,7 @@ export function CivitasProvider({ children }: { children: React.ReactNode }) {
               ? undefined
               : input.reporterContact.trim() || undefined,
             isAnonymous: input.isAnonymous,
+            captchaToken: input.captchaToken,
             files: input.files,
           })
           .then((res) => {

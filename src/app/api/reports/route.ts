@@ -6,6 +6,7 @@ import { GENESIS_HASH, computeAuditHash } from "@/lib/server/audit";
 import { isSameOriginRequest } from "@/lib/server/origin";
 import { buildScopedIdempotencyKey } from "@/lib/server/rate-limit";
 import { checkDistributedRateLimit } from "@/lib/server/rate-limit-distributed";
+import { verifyRecaptchaToken } from "@/lib/server/recaptcha";
 import {
   isPdfSafeFromCompressedStreams,
   readFormDataWithByteLimit,
@@ -138,6 +139,11 @@ export async function POST(request: Request) {
     const val = formData.get(key);
     return typeof val === "string" ? val : "";
   };
+
+  const captcha = await verifyRecaptchaToken(getField("captchaToken"));
+  if (!captcha.ok) {
+    return NextResponse.json({ error: captcha.error }, { status: 400 });
+  }
 
   const parsed = reportFormSchema.safeParse({
     title: getField("title"),

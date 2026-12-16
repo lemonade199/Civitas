@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -16,6 +16,8 @@ import {
   X,
 } from "lucide-react";
 import { useCivitas } from "../../context/CivitasContext";
+import { API_BASE_URL } from "../../services/apiClient";
+import { RecaptchaWidget } from "../../components/RecaptchaWidget";
 import {
   CATEGORIES,
   findSimilarTickets,
@@ -43,6 +45,27 @@ export function ReportPage({
   } = useCivitas();
 
   const [title, setTitle] = useState("");
+  const [recaptchaSiteKey, setRecaptchaSiteKey] = useState<string>(
+    () => (import.meta.env.VITE_RECAPTCHA_SITE_KEY as string | undefined)?.trim() || "",
+  );
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const endpoint = `${API_BASE_URL || "/api/fe"}/auth/captcha-config`;
+    fetch(endpoint)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((cfg: { enabled?: boolean; siteKey?: string } | null) => {
+        if (active && cfg?.enabled && cfg.siteKey) {
+          setRecaptchaSiteKey(cfg.siteKey);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [location, setLocation] = useState("");
@@ -122,6 +145,11 @@ export function ReportPage({
   };
 
   const handleConfirmSubmit = () => {
+    if (recaptchaSiteKey && !captchaToken) {
+      setSubmitError("Harap selesaikan verifikasi reCAPTCHA terlebih dahulu.");
+      return;
+    }
+
     setSubmitting(true);
     setSubmitError(null);
 
@@ -135,6 +163,7 @@ export function ReportPage({
       reporterName: reporterName.trim(),
       reporterContact: reporterContact.trim(),
       isAnonymous,
+      captchaToken: captchaToken || undefined,
       files,
     });
 
@@ -143,6 +172,10 @@ export function ReportPage({
 
     if (!res.ok) {
       setSubmitError(res.error);
+      if (recaptchaSiteKey) {
+        setCaptchaToken("");
+        setCaptchaResetKey((k) => k + 1);
+      }
       return;
     }
 
@@ -629,7 +662,15 @@ export function ReportPage({
               </div>
               <button
                 type="button"
-                onClick={() => !submitting && setConfirmOpen(false)}
+                onClick={() => {
+                  if (!submitting) {
+                    setConfirmOpen(false);
+                    if (recaptchaSiteKey) {
+                      setCaptchaToken("");
+                      setCaptchaResetKey((k) => k + 1);
+                    }
+                  }
+                }}
                 aria-label="Tutup dialog"
                 className="rounded-lg p-1.5 text-[#7A86A3] hover:bg-[#F6F8FC] cursor-pointer"
               >
@@ -662,10 +703,27 @@ export function ReportPage({
               </div>
             </dl>
 
+            {recaptchaSiteKey && (
+              <div className="pt-1">
+                <RecaptchaWidget
+                  siteKey={recaptchaSiteKey}
+                  onVerify={(token) => setCaptchaToken(token)}
+                  onExpire={() => setCaptchaToken("")}
+                  resetKey={captchaResetKey}
+                />
+              </div>
+            )}
+
             <div className="flex justify-end gap-3">
               <button
                 type="button"
-                onClick={() => setConfirmOpen(false)}
+                onClick={() => {
+                  setConfirmOpen(false);
+                  if (recaptchaSiteKey) {
+                    setCaptchaToken("");
+                    setCaptchaResetKey((k) => k + 1);
+                  }
+                }}
                 disabled={submitting}
                 className="min-h-[42px] rounded-lg border border-[#DCE3F1] bg-white px-4 py-2 text-xs font-semibold text-[#010038] hover:border-[#14213D] cursor-pointer"
               >
@@ -674,8 +732,10 @@ export function ReportPage({
               <button
                 type="button"
                 onClick={handleConfirmSubmit}
-                disabled={submitting}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#FCA311] px-5 py-2 text-xs font-bold text-[#14213D] hover:bg-[#FCA311]/90 cursor-pointer"
+                disabled={
+                  submitting || (Boolean(recaptchaSiteKey) && !captchaToken)
+                }
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#FCA311] px-5 py-2 text-xs font-bold text-[#14213D] hover:bg-[#FCA311]/90 disabled:opacity-60 cursor-pointer"
               >
                 {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 Ya, Kirim Laporan
