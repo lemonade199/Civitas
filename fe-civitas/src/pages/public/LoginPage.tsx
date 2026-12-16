@@ -10,9 +10,9 @@ import {
   Loader2,
   Lock,
   LogIn,
-  ShieldCheck,
   X,
 } from "lucide-react";
+import { CivitasLogo } from "../../components/CivitasLogo";
 import { useCivitas } from "../../context/CivitasContext";
 import { DEFAULT_INITIAL_STAFF_PASSWORD } from "../../services/authService";
 
@@ -530,9 +530,7 @@ export function LoginPage({
           <div className="login-form-content">
             {/* Identitas brand menyatu di dalam area form */}
             <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#14213D] text-[#FCA311]">
-                <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-              </span>
+              <CivitasLogo size={40} />
               <span className="text-[11px] font-bold uppercase tracking-[0.24em] text-[#14213D]/65">
                 Civitas
               </span>

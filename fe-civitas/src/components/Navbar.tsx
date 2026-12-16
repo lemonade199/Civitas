@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { LayoutDashboard, Menu, X } from "lucide-react";
 import { useCivitas } from "../context/CivitasContext";
+import { CivitasLogo } from "./CivitasLogo";
 
 interface NavbarProps {
   currentPath: string;
@@ -41,23 +42,7 @@ export function Navbar({ currentPath, onNavigate }: NavbarProps) {
           onClick={() => handleNav("/")}
           className="inline-flex items-center gap-2.5 rounded-md font-display text-lg font-extrabold tracking-tight text-[#010038] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14213D] focus-visible:ring-offset-2"
         >
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#010038] text-[#F39422]">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M12 2L4 5.5V11.5C4 16.8 7.4 21.4 12 22.8C16.6 21.4 20 16.8 20 11.5V5.5L12 2Z"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M9 12.2L11.2 14.4L15.6 9.8"
-                stroke="#FFFFFF"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </span>
+          <CivitasLogo size={32} />
           CIVITAS
         </button>
 

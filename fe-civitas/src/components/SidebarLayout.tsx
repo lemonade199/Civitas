@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { useCivitas } from "../context/CivitasContext";
+import { CivitasLogo } from "./CivitasLogo";
 import { getSlaMetrics } from "../lib/sla";
 
 interface SidebarLayoutProps {
@@ -146,9 +147,7 @@ export function SidebarLayout({
           }}
           className="inline-flex items-center gap-2.5 font-display text-base font-extrabold tracking-tight text-white whitespace-nowrap overflow-hidden cursor-pointer"
         >
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FCA311] text-[#14213D] shadow-xs">
-            <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
-          </span>
+          <CivitasLogo size={32} variant="light" />
           {(!collapsed || isMobile) && (
             <span className="flex items-baseline gap-1.5">
               <span>CIVITAS</span>

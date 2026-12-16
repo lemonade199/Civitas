@@ -11,6 +11,7 @@ import { logoutAction } from "@/app/login/actions";
 import type { AuthenticatedStaff } from "@/lib/auth/session";
 import { getDefaultPortalForRole } from "@/lib/auth/rbac";
 import { cn } from "@/lib/utils/cn";
+import { CivitasLogo } from "@/components/shared/civitas-logo";
 import {
   Activity,
   AlertTriangle,
@@ -212,9 +213,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
           <header className="border-b bg-card shadow-sm">
             <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4">
               <Link href="/" className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-accent-foreground font-bold">
-                  C
-                </div>
+                <CivitasLogo size={36} />
                 <div>
                   <span className="block text-base font-bold leading-none tracking-tight text-primary">
                     CIVITAS
@@ -404,9 +403,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
             <div className="flex h-14 items-center justify-between border-b border-white/10 px-3">
               {!collapsed && (
                 <Link href="/" className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-md bg-accent text-accent-foreground text-sm font-bold">
-                    C
-                  </div>
+                  <CivitasLogo size={32} variant="light" />
                   <div className="leading-tight">
                     <span className="block text-sm font-bold text-white">
                       CIVITAS
@@ -495,6 +492,7 @@ export function AppShell({ children, initialStaff }: AppShellProps) {
                 >
                   <Menu className="h-5 w-5" />
                 </button>
+                <CivitasLogo size={26} />
                 <span className="font-bold text-primary-deep">
                   CIVITAS {isAdminSidebar ? "ADMIN" : "OFFICER"}
                 </span>

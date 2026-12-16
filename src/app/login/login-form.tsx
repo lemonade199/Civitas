@@ -12,6 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { AlertCircle, Eye, EyeOff, Info, Loader2, LogIn } from "lucide-react";
+import { CivitasLogo } from "@/components/shared/civitas-logo";
 
 interface LoginFormProps {
   nextPath: string;
@@ -48,6 +49,12 @@ export function LoginForm({
     <div className="mx-auto flex min-h-[75vh] max-w-md items-center px-4 py-10">
       <Card className="w-full">
         <CardHeader>
+          <div className="mb-2 flex items-center gap-2.5">
+            <CivitasLogo size={36} />
+            <span className="text-xs font-bold uppercase tracking-[0.2em] text-primary">
+              CIVITAS
+            </span>
+          </div>
           <CardTitle className="text-2xl text-primary">
             Login Petugas & Admin
           </CardTitle>
