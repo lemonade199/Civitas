@@ -8,11 +8,8 @@ interface CivitasLogoProps {
 
 export function CivitasLogo({
   size = 32,
-  variant = "default",
   className = "",
 }: CivitasLogoProps) {
-  const isLight = variant === "light";
-
   return (
     <img
       src={logoCivitas}
@@ -20,9 +17,7 @@ export function CivitasLogo({
       width={size}
       height={size}
       style={{ width: size, height: size }}
-      className={`shrink-0 object-contain ${
-        isLight ? "rounded-lg bg-white p-0.5 shadow-xs" : ""
-      } ${className}`.trim()}
+      className={`shrink-0 object-contain ${className}`.trim()}
     />
   );
 }
