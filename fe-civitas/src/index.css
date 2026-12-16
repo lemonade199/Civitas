@@ -190,4 +190,19 @@
   .cvl-bar-fill {
     width: var(--w, 100%) !important;
   }
+
+  /* Latar abstrak Beranda: gerak sangat lambat, mati saat reduced-motion
+   (blok prefers-reduced-motion di atas sudah menonaktifkan animasi). */
+@keyframes cvl-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -14px, 0);
+  }
+}
+
+.cvl-float {
+  animation: cvl-float 20s ease-in-out infinite;
+}
 }

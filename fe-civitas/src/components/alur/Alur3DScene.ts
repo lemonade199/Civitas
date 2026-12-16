@@ -13,8 +13,10 @@ export interface Alur3DController {
 
 const STATION_X = [-10.5, -3.5, 3.5, 10.5] as const;
 
+/** Durasi perpindahan kamera antar tahap (zoom out lalu zoom in), dalam ms. */
+export const STAGE_TRANSITION_MS = 1700;
+
 const _targetPos = new THREE.Vector3();
-const _targetLook = new THREE.Vector3();
 const _pointerNdc = new THREE.Vector2();
 
 function detectSoftwareGl(): boolean {
@@ -30,6 +32,10 @@ function detectSoftwareGl(): boolean {
   } catch {
     return true;
   }
+}
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
 function createCanvasTexture(
@@ -139,7 +145,7 @@ export function createAlur3DScene(
   renderer.domElement.setAttribute("role", "img");
   renderer.domElement.setAttribute(
     "aria-label",
-    "Visualisasi 3D interaktif 4 tahap alur laporan CIVITAS",
+    "Visualisasi 3D 4 tahap alur laporan CIVITAS",
   );
   container.appendChild(renderer.domElement);
 
@@ -160,14 +166,31 @@ export function createAlur3DScene(
   const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 140);
   camera.position.set(STATION_X[0] + 0.6, 3.6, 8.8);
 
+  const isCoarsePointer =
+    typeof window !== "undefined" &&
+    !!window.matchMedia &&
+    window.matchMedia("(pointer: coarse)").matches;
+
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = !isSoftwareGl;
   controls.dampingFactor = 0.06;
   controls.enablePan = false;
-  controls.minDistance = 5.4;
-  controls.maxDistance = 16.5;
+  // Zoom oleh pengguna dimatikan (wheel dan pinch). Jarak kamera hanya
+  // diatur oleh animasi perpindahan tahap, jadi rentang jarak dibuat longgar.
+  controls.enableZoom = false;
+  controls.minDistance = 3;
+  controls.maxDistance = 32;
   controls.minPolarAngle = 0.25;
   controls.maxPolarAngle = Math.PI / 2 - 0.06;
+  // Rotasi drag hanya di sekitar sisi depan panggung.
+  controls.minAzimuthAngle = -0.65;
+  controls.maxAzimuthAngle = 0.65;
+  if (isCoarsePointer) {
+    // Layar sentuh: tanpa rotasi supaya scroll vertikal halaman tidak terblokir.
+    controls.enableRotate = false;
+    renderer.domElement.style.touchAction = "pan-y";
+    renderer.domElement.style.cursor = "default";
+  }
   controls.target.set(STATION_X[0], 1.55, 0);
   controls.update();
 
@@ -1079,8 +1102,17 @@ export function createAlur3DScene(
   // =========================================================================
   // Camera Glide, Interaction & Render Loop (Software-WebGL Paced)
   // =========================================================================
+  interface CameraTransition {
+    t: number;
+    fromPos: THREE.Vector3;
+    toPos: THREE.Vector3;
+    fromLook: THREE.Vector3;
+    toLook: THREE.Vector3;
+    pull: number;
+  }
+
   let activeStage = 0;
-  let cameraTransitioning = true;
+  let transition: CameraTransition | null = null;
   let userDragging = false;
   let elapsed = 0;
   let running = false;
@@ -1089,12 +1121,12 @@ export function createAlur3DScene(
 
   const onControlsStart = () => {
     userDragging = true;
-    cameraTransitioning = false;
-    renderer.domElement.style.cursor = "grabbing";
+    transition = null;
+    if (!isCoarsePointer) renderer.domElement.style.cursor = "grabbing";
   };
   const onControlsEnd = () => {
     userDragging = false;
-    renderer.domElement.style.cursor = "grab";
+    if (!isCoarsePointer) renderer.domElement.style.cursor = "grab";
   };
   controls.addEventListener("start", onControlsStart);
   controls.addEventListener("end", onControlsEnd);
@@ -1128,13 +1160,61 @@ export function createAlur3DScene(
   renderer.domElement.addEventListener("pointerdown", onPointerDown);
   renderer.domElement.addEventListener("pointerup", onPointerUp);
 
+  // Posisi kamera standar per tahap. Jaraknya menyesuaikan rasio kanvas supaya
+  // satu stasiun selalu utuh, baik di layar lebar maupun sempit.
+  function stagePreset(stageIndex: number) {
+    const sx = STATION_X[stageIndex];
+    const camZ = THREE.MathUtils.clamp(7.7 / (camera.aspect * 0.7279), 8.2, 15);
+    const camY = 3.55 + (camZ - 8.4) * 0.25;
+    return {
+      pos: new THREE.Vector3(sx + 0.45, camY, camZ),
+      look: new THREE.Vector3(sx, 1.65, 0),
+    };
+  }
+
+  function snapToPreset() {
+    const p = stagePreset(activeStage);
+    camera.position.copy(p.pos);
+    controls.target.copy(p.look);
+    controls.update();
+  }
+
+  function renderOnce() {
+    updateScene(0.016);
+    renderer.render(scene, camera);
+  }
+
+  // Perpindahan dua fase: kamera menjauh (zoom out) sambil bergeser ke
+  // stasiun berikutnya, lalu mendekat (zoom in) tepat di stasiun tujuan.
+  function beginTransition(nextIndex: number, prevIndex: number) {
+    transition = null;
+    if (reducedMotion) {
+      snapToPreset();
+      if (running) renderOnce();
+      return;
+    }
+    const preset = stagePreset(nextIndex);
+    const gap = Math.abs(nextIndex - prevIndex);
+    transition = {
+      t: 0,
+      fromPos: camera.position.clone(),
+      toPos: preset.pos,
+      fromLook: controls.target.clone(),
+      toLook: preset.look,
+      pull: gap === 0 ? 1.6 : 3.2 + 1.7 * gap,
+    };
+  }
+
   function setActiveStage(stageIndex: number) {
-    activeStage = Math.max(0, Math.min(3, stageIndex));
-    cameraTransitioning = true;
+    const next = Math.max(0, Math.min(3, stageIndex));
+    if (next === activeStage) return;
+    const prev = activeStage;
+    activeStage = next;
+    beginTransition(next, prev);
   }
 
   function resetCamera() {
-    cameraTransitioning = true;
+    beginTransition(activeStage, activeStage);
   }
 
   function resize(width: number, height: number) {
@@ -1143,6 +1223,9 @@ export function createAlur3DScene(
     camera.aspect = safeW / safeH;
     camera.updateProjectionMatrix();
     renderer.setSize(safeW, safeH, false);
+    if (!transition && !userDragging) snapToPreset();
+    // Mode reduced-motion tidak punya loop render, jadi gambar ulang manual.
+    if (running && reducedMotion) renderOnce();
   }
 
   function updateScene(dt: number) {
@@ -1151,9 +1234,6 @@ export function createAlur3DScene(
     }
 
     const sx = STATION_X[activeStage];
-    const narrow = camera.aspect < 1.1;
-    const camZ = narrow ? 11.2 : 8.4;
-    const camY = narrow ? 4.1 : 3.55;
 
     // Smoothly glide spotlight toward active station
     stageAccentLight.position.x = THREE.MathUtils.damp(
@@ -1163,24 +1243,19 @@ export function createAlur3DScene(
       dt,
     );
 
-    // Smooth camera preset glide (yields immediately when user drags)
-    if (cameraTransitioning && !userDragging) {
-      _targetPos.set(sx + 0.45, camY, camZ);
-      _targetLook.set(sx, 1.65, 0);
-      const lambda = 4.2;
-      camera.position.x = THREE.MathUtils.damp(camera.position.x, _targetPos.x, lambda, dt);
-      camera.position.y = THREE.MathUtils.damp(camera.position.y, _targetPos.y, lambda, dt);
-      camera.position.z = THREE.MathUtils.damp(camera.position.z, _targetPos.z, lambda, dt);
-      controls.target.x = THREE.MathUtils.damp(controls.target.x, _targetLook.x, lambda, dt);
-      controls.target.y = THREE.MathUtils.damp(controls.target.y, _targetLook.y, lambda, dt);
-      controls.target.z = THREE.MathUtils.damp(controls.target.z, _targetLook.z, lambda, dt);
-
-      if (
-        camera.position.distanceTo(_targetPos) < 0.04 &&
-        controls.target.distanceTo(_targetLook) < 0.04
-      ) {
-        cameraTransitioning = false;
-      }
+    // Perpindahan kamera antar tahap: zoom out lalu zoom in
+    if (transition && !userDragging) {
+      transition.t = Math.min(
+        1,
+        transition.t + (dt * 1000) / STAGE_TRANSITION_MS,
+      );
+      const e = easeInOutCubic(transition.t);
+      const bump = Math.sin(Math.PI * e); // 0 -> 1 -> 0
+      camera.position.lerpVectors(transition.fromPos, transition.toPos, e);
+      camera.position.z += bump * transition.pull;
+      camera.position.y += bump * transition.pull * 0.35;
+      controls.target.lerpVectors(transition.fromLook, transition.toLook, e);
+      if (transition.t >= 1) transition = null;
     }
 
     controls.update();

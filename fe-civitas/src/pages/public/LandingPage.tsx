@@ -24,6 +24,7 @@ import { useCivitas } from "../../context/CivitasContext";
 import { getSlaMetrics } from "../../lib/sla";
 import { HERO_IMAGE, STREETLIGHT_IMAGE } from "../../data/seedData";
 import { ResilientImage } from "../../components/ResilientImage";
+import { HeroDecor, PageBackdrop } from "../../components/LandingBackdrop";
 
 const SLIDE_MS = 7000;
 
@@ -958,7 +959,9 @@ export function LandingPage({
   ];
 
   return (
-    <div className="bg-[#F6F8FC] text-[#14213D]">
+    <div className="relative isolate overflow-x-clip bg-[#F6F8FC] text-[#14213D]">
+      <PageBackdrop />
+
       {/* 1. Clean Architectural Hero */}
       <section
         id="beranda"
@@ -978,6 +981,7 @@ export function LandingPage({
             aria-hidden="true"
             className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0F1B33]/70 to-transparent"
           />
+          <HeroDecor />
         </div>
 
         <div className="relative mx-auto max-w-6xl px-4 pt-20 pb-28 sm:px-6 sm:pt-24 sm:pb-32 lg:px-8 lg:pt-28 lg:pb-36">
