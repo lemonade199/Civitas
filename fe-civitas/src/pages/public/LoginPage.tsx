@@ -788,7 +788,7 @@ export function LoginPage({
               >
                 <span className="inline-flex items-center gap-1.5">
                   <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                  Daftar Akun Staf Terdaftar (Kredensial Awal)
+                  Akun Demo
                 </span>
                 {showStaffDirectory ? (
                   <ChevronUp className="h-4 w-4" aria-hidden="true" />
@@ -800,7 +800,7 @@ export function LoginPage({
               {showStaffDirectory && (
                 <div className="mt-2 space-y-2 rounded-xl border border-[#E5E5E5] bg-[#E5E5E5]/45 p-3 text-xs">
                   <p className="text-[11px] text-[#14213D]/75">
-                    Password awal standar:{" "}
+                    Password demo:{" "}
                     <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold text-[#14213D]">
                       {DEFAULT_INITIAL_STAFF_PASSWORD}
                     </code>{" "}
