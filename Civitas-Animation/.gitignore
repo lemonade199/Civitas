@@ -1,0 +1,7 @@
+node_modules/
+out/
+.remotion/
+qa-frames/
+*.log
+.DS_Store
+Thumbs.db
