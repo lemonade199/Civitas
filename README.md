@@ -81,6 +81,24 @@ Kabel listrik putus, jalan berlubang, lampu jalan mati, atau sampah menumpuk ser
 
 ---
 
+## Akun Demo (Uji Coba & Penjurian)
+
+Untuk mencoba portal staf (`/login`), tersedia akun demo berikut dengan password standar **`civitas123`**:
+
+| Nama | Email | Peran / Instansi | Password |
+| --- | --- | --- | --- |
+| Nadia Kusuma | `nadia.admin@civitas.go.id` | `ADMIN` (Kepala Pengawas Sistem) | `civitas123` |
+| Bagas Pratama | `bagas.admin@civitas.go.id` | `ADMIN` (Auditor Integritas & SLA) | `civitas123` |
+| Rizky Darmawan | `rizky.dishub@civitas.go.id` | `OFFICER` — Dinas Perhubungan (`DISHUB`) | `civitas123` |
+| Siti Rahmawati | `siti.dpu@civitas.go.id` | `OFFICER` — Dinas Pekerjaan Umum (`DPU`) | `civitas123` |
+| Hendri Wijaya | `hendri.dlh@civitas.go.id` | `OFFICER` — Dinas Lingkungan Hidup (`DLH`) | `civitas123` |
+| Dewi Lestari | `dewi.satpol@civitas.go.id` | `OFFICER` — Satpol PP (`SATPOL`) | `civitas123` |
+| Arif Budiman | `arif.dinsos@civitas.go.id` | `OFFICER` — Dinas Sosial (`DINSOS`) | `civitas123` |
+
+> **Catatan:** Pelaporan warga (`/report`) dan pelacakan tiket (`/track`) tidak memerlukan login. Akun dan password demo di atas khusus digunakan untuk simulasi dan penjurian **Techcomfest 2027** — wajib diganti atau dinonaktifkan jika aplikasi digunakan untuk layanan produksi nyata.
+
+---
+
 ## Arsitektur & Struktur Repository
 
 Civitas menggabungkan **Next.js App Router** (API routes, Server Actions, SSR, security proxy/middleware, portal `/officer`, `/admin`, `/track`, `/transparency`, `/demo`) dengan antarmuka **Vite + React** (`fe-civitas`) yang dibuild ke `public/fe/` dan dilayani melalui integrasi `/api/fe/**`.
