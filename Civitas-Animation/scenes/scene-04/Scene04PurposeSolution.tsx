@@ -28,28 +28,42 @@ export const Scene04PurposeSolution: React.FC<{ durationInFrames: number }> = ({
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  // Four synchronized visual beats across the ~28.5s scene
-  const beat1 = spring({ frame: Math.max(0, frame - 20), fps, config: { damping: 16, stiffness: 110 } });
-  const beat2 = spring({ frame: Math.max(0, frame - 210), fps, config: { damping: 16, stiffness: 110 } });
-  const beat3 = spring({ frame: Math.max(0, frame - 420), fps, config: { damping: 16, stiffness: 110 } });
-  const beat4 = spring({ frame: Math.max(0, frame - 610), fps, config: { damping: 16, stiffness: 110 } });
+  // Four synchronized visual beats proportional to scene duration
+  const f1 = Math.round(durationInFrames * 0.03);
+  const f2 = Math.round(durationInFrames * 0.24);
+  const f3 = Math.round(durationInFrames * 0.49);
+  const f4 = Math.round(durationInFrames * 0.72);
+
+  const beat1 = spring({ frame: Math.max(0, frame - f1), fps, config: { damping: 16, stiffness: 110 } });
+  const beat2 = spring({ frame: Math.max(0, frame - f2), fps, config: { damping: 16, stiffness: 110 } });
+  const beat3 = spring({ frame: Math.max(0, frame - f3), fps, config: { damping: 16, stiffness: 110 } });
+  const beat4 = spring({ frame: Math.max(0, frame - f4), fps, config: { damping: 16, stiffness: 110 } });
 
   // Ticket flying from citizen phone -> Civitas hub -> Officer board
-  const packet1Progress = interpolate(frame, [95, 195], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const packet2Progress = interpolate(frame, [300, 410], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
+  const packet1Progress = interpolate(
+    frame,
+    [Math.round(durationInFrames * 0.11), Math.round(durationInFrames * 0.23)],
+    [0, 1],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
+  const packet2Progress = interpolate(
+    frame,
+    [Math.round(durationInFrames * 0.35), Math.round(durationInFrames * 0.48)],
+    [0, 1],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
 
   // Live progress step on citizen's tracking view
-  const progressStep = frame < 520 ? 1 : frame < 650 ? 2 : 3;
-  const phoneMode = frame < 560 ? "submit" : "track";
+  const progressStep =
+    frame < Math.round(durationInFrames * 0.61)
+      ? 1
+      : frame < Math.round(durationInFrames * 0.76)
+        ? 2
+        : 3;
+  const phoneMode = frame < Math.round(durationInFrames * 0.65) ? "submit" : "track";
 
   // Active highlight pill
-  const activeStage = frame < 210 ? 0 : frame < 420 ? 1 : frame < 610 ? 2 : 3;
+  const activeStage = frame < f2 ? 0 : frame < f3 ? 1 : frame < f4 ? 2 : 3;
   const stageLabels = [
     { num: "01", title: "Mudah Diakses", color: CIVITAS_THEME.colors.blueBright },
     { num: "02", title: "Arahkan & Identifikasi Urgensi", color: CIVITAS_THEME.colors.amber },
@@ -124,8 +138,8 @@ export const Scene04PurposeSolution: React.FC<{ durationInFrames: number }> = ({
         <g opacity={beat1}>
           <CitizenCharacter
             frame={frame}
-            pose={frame >= 650 ? "happy" : "holdingPhone"}
-            expression={frame >= 650 ? "smiling" : "hopeful"}
+            pose={frame >= Math.round(durationInFrames * 0.76) ? "happy" : "holdingPhone"}
+            expression={frame >= Math.round(durationInFrames * 0.76) ? "smiling" : "hopeful"}
             facing="right"
             scale={1.2}
             x={165}
@@ -304,10 +318,10 @@ export const Scene04PurposeSolution: React.FC<{ durationInFrames: number }> = ({
             x={0}
             y={-75}
             title="Jalan Berlubang #0482"
-            subtitle={frame >= 650 ? "Status: Selesai Ditangani" : "Status: Sedang Diproses"}
-            accent={frame >= 650 ? "#16A34A" : "#F39422"}
-            badgeText={frame >= 650 ? "✓" : "⚡"}
-            badgeColor={frame >= 650 ? "#16A34A" : "#F39422"}
+            subtitle={frame >= Math.round(durationInFrames * 0.76) ? "Status: Selesai Ditangani" : "Status: Sedang Diproses"}
+            accent={frame >= Math.round(durationInFrames * 0.76) ? "#16A34A" : "#F39422"}
+            badgeText={frame >= Math.round(durationInFrames * 0.76) ? "✓" : "⚡"}
+            badgeColor={frame >= Math.round(durationInFrames * 0.76) ? "#16A34A" : "#F39422"}
             scale={0.95}
           />
           <AgencyCard
@@ -325,7 +339,7 @@ export const Scene04PurposeSolution: React.FC<{ durationInFrames: number }> = ({
         <g opacity={beat3}>
           <OfficerCharacter
             frame={frame}
-            pose={frame >= 650 ? "wave" : "working"}
+            pose={frame >= Math.round(durationInFrames * 0.76) ? "wave" : "working"}
             facing="left"
             scale={1.18}
             x={1720}

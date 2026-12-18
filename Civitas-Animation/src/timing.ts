@@ -5,45 +5,45 @@ export const TIMING = {
   "scenes": {
     "scene-01": {
       "voFile": "audio/vo-scene-01.mp3",
-      "voDurationSec": 25.56,
-      "voDurationFrames": 767,
+      "voDurationSec": 23.7,
+      "voDurationFrames": 711,
       "leadInFrames": 24,
       "tailFrames": 30,
-      "durationInFrames": 821
+      "durationInFrames": 765
     },
     "scene-02": {
       "voFile": "audio/vo-scene-02.mp3",
-      "voDurationSec": 20.976,
-      "voDurationFrames": 630,
+      "voDurationSec": 22.0,
+      "voDurationFrames": 660,
       "leadInFrames": 18,
       "tailFrames": 30,
-      "durationInFrames": 678
+      "durationInFrames": 708
     },
     "scene-03": {
       "voFile": "audio/vo-scene-03.mp3",
-      "voDurationSec": 14.664,
-      "voDurationFrames": 440,
-      "leadInFrames": 21,
-      "tailFrames": 33,
-      "durationInFrames": 494
+      "voDurationSec": 9.0,
+      "voDurationFrames": 270,
+      "leadInFrames": 30,
+      "tailFrames": 54,
+      "durationInFrames": 354
     },
     "scene-04": {
       "voFile": "audio/vo-scene-04.mp3",
-      "voDurationSec": 26.736,
-      "voDurationFrames": 803,
+      "voDurationSec": 20.9,
+      "voDurationFrames": 627,
       "leadInFrames": 18,
-      "tailFrames": 33,
-      "durationInFrames": 854
+      "tailFrames": 36,
+      "durationInFrames": 681
     },
     "scene-05": {
       "voFile": "audio/vo-scene-05.mp3",
-      "voDurationSec": 16.92,
-      "voDurationFrames": 508,
+      "voDurationSec": 15.9,
+      "voDurationFrames": 477,
       "leadInFrames": 24,
       "tailFrames": 105,
-      "durationInFrames": 637
+      "durationInFrames": 606
     }
   },
-  "totalFrames": 3412,
-  "totalDurationSec": 113.733
+  "totalFrames": 3042,
+  "totalDurationSec": 101.4
 } as const;

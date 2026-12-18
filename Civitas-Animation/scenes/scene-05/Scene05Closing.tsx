@@ -160,7 +160,7 @@ export const Scene05Closing: React.FC<{ durationInFrames: number }> = ({
               opacity: taglineSpring,
               transform: `translateY(${interpolate(taglineSpring, [0, 1], [20, 0])}px)`,
               fontFamily: CIVITAS_THEME.fonts.display,
-              fontSize: 38,
+              fontSize: 36,
               fontWeight: 700,
               color: CIVITAS_THEME.colors.navy,
               backgroundColor: "#FEF3C7",
@@ -168,6 +168,18 @@ export const Scene05Closing: React.FC<{ durationInFrames: number }> = ({
               borderRadius: 999,
               padding: "14px 42px",
               boxShadow: "0 12px 32px rgba(243, 148, 34, 0.18)",
+            }}
+          >
+            Suara Masyarakat, Langkah Menuju Perubahan
+          </div>
+          <div
+            style={{
+              marginTop: 14,
+              opacity: taglineSpring,
+              fontFamily: CIVITAS_THEME.fonts.sans,
+              fontSize: 24,
+              fontWeight: 600,
+              color: CIVITAS_THEME.colors.muted,
             }}
           >
             Suarakan Kepedulian, Wujudkan Perubahan!

@@ -41,7 +41,7 @@ Civitas-Animation/
 ## Teknologi & Alat Produksi
 
 - **Animasi & Motion Graphics:** [Remotion](https://www.remotion.dev/) (`4.0.242`), React 19, TypeScript, SVG 2D Vector Rigging.
-- **Voice-Over (Bahasa Indonesia):** `edge-tts` (`id-ID-ArdiNeural`) yang dinormalisasi ke `-16 LUFS` menggunakan FFmpeg.
+- **Voice-Over (Bahasa Indonesia):** Rekaman suara pengguna (`assets/audio/source-vo-user.wav`) yang dipotong per scene & dinormalisasi ke `-16 LUFS` menggunakan `tools/use_user_audio.py` + FFmpeg (tersedia juga `tools/generate_audio.py` untuk fallback `edge-tts`).
 - **Musik Latar (BGM):** Musik instrumental orisinal hasil sintesis Python (`tools/generate_audio.py`) yang diproses dengan FFmpeg low-pass warmth & fade in/out.
 - **Encoding & QA:** FFmpeg & FFprobe (H.264 `yuv420p`, AAC, 1920x1080, 30 FPS).
 

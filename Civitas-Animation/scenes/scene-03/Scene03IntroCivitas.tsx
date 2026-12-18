@@ -38,8 +38,8 @@ export const Scene03IntroCivitas: React.FC<{ durationInFrames: number }> = ({
     config: { damping: 16, stiffness: 120 },
   });
 
-  // At ~frame 170, logo shifts slightly up/center-compact as the ecosystem nodes connect around it
-  const ecoStart = 175;
+  // Shift logo smoothly as ecosystem nodes connect around it
+  const ecoStart = Math.round(durationInFrames * 0.34);
   const ecoProgress = spring({
     frame: Math.max(0, frame - ecoStart),
     fps,
